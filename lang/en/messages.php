@@ -292,6 +292,7 @@ return [
         'evidence_required' => 'Passed UAT requires execution notes or an evidence reference.',
     ],
     'report' => [
+        'run_failed_reference' => 'This report could not be generated. Quote reference :reference when asking an administrator to look into it.',
         'output_failed' => 'Could not create the scheduled report output.',
         'recipient_scope' => 'The recipient no longer has department scope.',
         'recipient_inactive' => 'The recipient is no longer active.',

@@ -207,6 +207,7 @@ return [
     ],
 
     'status' => [
+        'disabled' => 'Disabled',
         'draft' => 'Draft',
         'review' => 'Review',
         'approved' => 'Approved',

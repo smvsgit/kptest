@@ -208,6 +208,7 @@ return [
     ],
 
     'status' => [
+        'disabled' => 'બંધ કરેલું',
         'draft' => 'ડ્રાફ્ટ',
         'review' => 'સમીક્ષા',
         'approved' => 'મંજૂર',

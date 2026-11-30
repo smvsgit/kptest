@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, UploadCloud, X, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import type { UploadSettings } from '../../types';
 import { formatBytes } from '../../format';
@@ -150,6 +150,31 @@ const FolderUploadTray=forwardRef<TrayHandle,Props>(function FolderUploadTray(p,
         },
     }),[chunkSize,chunkThreshold,retryCount]);
 
+    /**
+     * The tray is fixed to the bottom-right corner, which is exactly where the
+     * Describe drawer keeps Apply and Publish - the tray sat on top of them
+     * and swallowed the clicks, and collapsing it did not help because it only
+     * shrank. Reported 18 November 2026 (N03): "Reserve space or reposition
+     * the tray so drawer footers remain reachable."
+     *
+     * So it reserves the space it occupies. The page gets bottom room equal to
+     * the tray's own height, measured after every render, and gives it back
+     * when the tray goes. Nothing has to guess a number, and a collapsed tray
+     * reserves only what a collapsed tray needs.
+     */
+    const trayRef=useRef<HTMLDivElement|null>(null);
+    useEffect(()=>{
+        const node=trayRef.current;
+        const root=document.documentElement;
+        if(!node){root.style.removeProperty('--tray-reserve');root.classList.remove('has-upload-tray');return;}
+        const measure=()=>root.style.setProperty('--tray-reserve',`${node.offsetHeight}px`);
+        measure();
+        root.classList.add('has-upload-tray');
+        const observer=new ResizeObserver(measure);
+        observer.observe(node);
+        return()=>{observer.disconnect();root.style.removeProperty('--tray-reserve');root.classList.remove('has-upload-tray');};
+    },[collapsed,queue.length]);
+
     if(!queue.length)return null;
 
     const total=queue.reduce((s,i)=>s+i.size,0);
@@ -172,7 +197,7 @@ const FolderUploadTray=forwardRef<TrayHandle,Props>(function FolderUploadTray(p,
     };
 
     return (
-        <div className="exp-tray" role="status" aria-live="polite">
+        <div className="exp-tray" ref={trayRef} role="status" aria-live="polite">
             <div className="exp-tray-head">
                 <UploadCloud size={16} style={{color:'var(--color-primary)'}}/>
                 <b>

@@ -16,10 +16,21 @@ interface SharedProps {
     translations?: Record<string, string>;
 }
 
-/** Fill :name placeholders, the way Laravel's own translator does. */
+/**
+ * Fill :name placeholders, the way Laravel's own translator does - which means
+ * longest name first.
+ *
+ * It did not, and that is a real bug, not a tidiness point: with
+ * {from, to, total}, ":to" was replaced before ":total", so
+ * "Showing :from–:to of :total files" came out as "Showing 1–24 of 24tal
+ * files". Reported 18 November 2026 (N04). Any placeholder whose name is a
+ * prefix of another was at risk, so the order is now explicit.
+ */
 function fill(line: string, replace?: Replacements): string {
     if (!replace) return line;
-    return Object.entries(replace).reduce(
+    return Object.entries(replace)
+        .sort(([a], [b]) => b.length - a.length)
+        .reduce(
         (out, [key, value]) => out.replaceAll(`:${key}`, String(value)),
         line,
     );
