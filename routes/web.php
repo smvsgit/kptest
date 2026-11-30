@@ -115,6 +115,12 @@ Route::middleware('auth')->group(function () {
         ->name('files.bulk-edit')->middleware(['role:super-admin,department-admin,department-operator','permission:manage_lifecycle']);
 
     // All local media delivery flows through Laravel so v03.00 access policies can be enforced centrally.
+    // One asset as JSON, in the shape the grid uses, so the folder workspace
+    // can open the same preview Browse opens instead of a second one.
+    Route::get('/files/{mediaFile}', [MediaFileController::class, 'show'])->name('files.show');
+    // Rename an asset. The extension stays whatever the bytes are.
+    Route::patch('/files/{mediaFile}/rename', [\App\Http\Controllers\FolderWorkspaceController::class, 'renameFile'])
+        ->name('files.rename')->middleware(['role:super-admin,department-admin,department-operator', 'permission:manage_lifecycle']);
     Route::get('/files/{mediaFile}/preview', [FileDeliveryController::class, 'preview'])->name('files.preview');
     Route::get('/files/{mediaFile}/thumbnail', [FileDeliveryController::class, 'thumbnail'])->name('files.thumbnail');
     Route::get('/files/{mediaFile}/download', [FileDeliveryController::class, 'download'])->name('files.download');
@@ -222,6 +228,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/folders', [\App\Http\Controllers\FolderWorkspaceController::class, 'index'])->name('folders.index');
     Route::post('/folders/move-files', [\App\Http\Controllers\FolderWorkspaceController::class, 'moveFiles'])
         ->name('folders.move-files')->middleware('role:super-admin,department-admin,department-operator');
+    // Copy assets into a folder: a second asset, its own id and history.
+    Route::post('/folders/copy-files', [\App\Http\Controllers\FolderWorkspaceController::class, 'copyFiles'])
+        ->name('folders.copy-files')->middleware('role:super-admin,department-admin,department-operator');
     Route::post('/folders/{folder}/metadata', [\App\Http\Controllers\FolderWorkspaceController::class, 'applyMetadata'])
         ->name('folders.metadata')->middleware('role:super-admin,department-admin,department-operator');
     Route::post('/folders/{folder}/publish', [\App\Http\Controllers\FolderWorkspaceController::class, 'publish'])

@@ -133,6 +133,45 @@ class MediaFileController extends Controller
         return response()->json(['message' => __('messages.upload.succeeded'), 'id' => $media->id], 201);
     }
 
+    /**
+     * One asset, in the same shape the grid hands to the preview.
+     *
+     * The folder workspace had no way to open a file at all - double-clicking
+     * one did nothing. Rather than build a second preview there, it asks for
+     * the asset here and opens the preview Browse already uses, so there is
+     * one preview in the portal and not two. Reported on 28 November 2026.
+     */
+    public function show(Request $request, MediaFile $mediaFile, MediaAccessService $access, \App\Services\IntegrationHealthService $integrationHealth)
+    {
+        $user = $request->user();
+        abort_unless($access->canSeeMetadata($mediaFile, $user), 403, __('messages.access.denied'));
+
+        $mediaFile->load([
+            'uploader.department', 'department', 'category', 'subcategory',
+            'country', 'state', 'city', 'mandir', 'event', 'person', 'language', 'mediaType',
+            'sources.connection', 'visibleToRoles:id,name',
+            'favorites' => fn ($q) => $q->where('user_id', $user->id),
+            'accessRequests' => fn ($q) => $q->where('user_id', $user->id)->latest('id'),
+        ]);
+
+        foreach ($access->presentation($mediaFile, $user) as $key => $value) {
+            $mediaFile->setAttribute($key, $value);
+        }
+        $canManage = $access->canManageLifecycle($mediaFile, $user);
+        $mediaFile->setAttribute('can_manage_policy', $access->canManagePolicy($mediaFile, $user));
+        $mediaFile->setAttribute('is_favorite', $mediaFile->favorites->isNotEmpty());
+        $mediaFile->setAttribute('source_items', $mediaFile->sources->map(
+            fn ($src) => $integrationHealth->publicSource($src, $canManage)
+        )->values());
+        $mediaFile->setAttribute('source_health_status',
+            $mediaFile->sources->contains(fn ($src) => in_array($src->status, ['missing', 'broken'], true))
+                ? 'broken'
+                : ($mediaFile->sources->contains(fn ($src) => $src->status === 'active') ? 'active' : 'inactive'));
+        $mediaFile->makeHidden('sources');
+
+        return response()->json(['file' => $mediaFile]);
+    }
+
     public function updateAccessPolicy(Request $request, MediaFile $mediaFile, MediaAccessService $access, AuditService $audit, SearchIndexService $searchIndex)
     {
         abort_unless($access->canManagePolicy($mediaFile, $request->user()), 403);
@@ -173,7 +212,16 @@ class MediaFileController extends Controller
             $searchIndex->delete($id);
         }
 
-        return back()->with('success', count($files).' file(s) moved to Recycle Bin.');
+        $message = __('messages.file.moved_to_recycle_bin', ['count' => count($files)]);
+
+        // Inertia follows a redirect correctly; fetch follows it with the same
+        // method, so DELETE lands on a route that does not take DELETE and the
+        // caller is told the delete failed when it did not. The folder
+        // workspace calls this with fetch. (Same cause as the folder rename
+        // and delete reported on 28 November 2026.)
+        return $request->expectsJson()
+            ? response()->json(['deleted' => count($files), 'message' => $message])
+            : back()->with('success', $message);
     }
 
 

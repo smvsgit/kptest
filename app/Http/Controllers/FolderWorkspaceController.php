@@ -92,8 +92,20 @@ class FolderWorkspaceController extends Controller
         $folderId = $request->integer('folder_id') ?: null;
 
         $current = null;
+        $vanished = null;
         if ($folderId) {
-            $folder = MediaFolder::findOrFail($folderId);
+            // A folder that has just been deleted must not strand the screen.
+            // The workspace keeps the folder it is standing in, so deleting
+            // that folder used to make every following read answer "No query
+            // results for model [MediaFolder] N" until the page was reloaded.
+            // Reported by a user on 28 November 2026.
+            $folder = MediaFolder::find($folderId);
+            if (!$folder) {
+                $vanished = __('messages.folder.vanished');
+                $folderId = null;
+            }
+        }
+        if ($folderId && isset($folder)) {
             $this->assertReachable($request, $folder);
             $current = [
                 'id' => (int) $folder->id,
@@ -135,6 +147,9 @@ class FolderWorkspaceController extends Controller
             'folders' => $paths->tree($department),
             'current' => $current,
             'files' => $files,
+            // Set only when the folder that was asked for has gone, so the
+            // screen can say why it is showing the root.
+            'vanished' => $vanished,
         ]);
     }
 
@@ -177,6 +192,133 @@ class FolderWorkspaceController extends Controller
             'message' => $files->count().' asset(s) moved to '.($target?->name ?? 'the library root').'.',
             'folder_id' => $target?->id,
         ]);
+    }
+
+    /**
+     * Rename one asset.
+     *
+     * A library where a file arrives as DSC_0481.JPG and can never be called
+     * anything else is a library nobody can read. The extension is kept
+     * whatever the person types, because it is what the portal decides the
+     * media type from and what a download is served as; the name in front of
+     * it is theirs. Asked for on 28 November 2026.
+     */
+    public function renameFile(Request $request, MediaFile $mediaFile, AuditService $audit, SearchIndexService $searchIndex)
+    {
+        $this->assertCanOrganise($request);
+        $this->assertAssetReachable($request, $mediaFile);
+
+        $data = $request->validate(['name' => 'required|string|max:255']);
+
+        $extension = pathinfo($mediaFile->name, PATHINFO_EXTENSION);
+        // Strip anything that would make the name a path, and any extension the
+        // person typed - the asset keeps the one its bytes actually have.
+        $stem = trim(str_replace(['/', '\\', "\0"], ' ', $data['name']));
+        if ($extension !== '' && strcasecmp(pathinfo($stem, PATHINFO_EXTENSION), $extension) === 0) {
+            $stem = pathinfo($stem, PATHINFO_FILENAME);
+        }
+        $stem = trim($stem);
+        abort_if($stem === '', 422, __('messages.folder.rename_blank'));
+
+        $before = $mediaFile->name;
+        $mediaFile->name = $extension !== '' ? $stem.'.'.$extension : $stem;
+        $mediaFile->save();
+
+        $audit->log($request, 'media.renamed', $mediaFile, 'Asset renamed.', ['from' => $before, 'to' => $mediaFile->name]);
+        // In the request, not in a queued job: whether a worker runs on the
+        // host is still unconfirmed, and a rename the library cannot find is
+        // worse than no rename. (The same reason as v19.15.)
+        $searchIndex->upsert($mediaFile->fresh(['category', 'subcategory', 'department']));
+
+        return response()->json([
+            'message' => __('messages.folder.renamed', ['name' => $mediaFile->name]),
+            'file' => ['id' => (int) $mediaFile->id, 'name' => $mediaFile->name],
+        ]);
+    }
+
+    /**
+     * Copy assets into a folder.
+     *
+     * A copy is a second asset: its own id, its own version history starting
+     * at one, its own audit trail, and the bytes written again so that
+     * replacing one never touches the other. The portal's duplicate warning
+     * will recognise it, which is correct - it is a duplicate, deliberately.
+     * Asked for on 28 November 2026.
+     */
+    public function copyFiles(Request $request, AuditService $audit, SearchIndexService $searchIndex)
+    {
+        $this->assertCanOrganise($request);
+        $data = $request->validate([
+            'media_ids' => 'required|array|min:1|max:100',
+            'media_ids.*' => 'integer|distinct',
+            'folder_id' => 'nullable|integer|exists:media_folders,id',
+        ]);
+
+        $target = null;
+        if (!empty($data['folder_id'])) {
+            $target = MediaFolder::findOrFail($data['folder_id']);
+            $this->assertReachable($request, $target);
+        }
+
+        $files = MediaFile::query()->whereIn('id', $data['media_ids'])->get();
+        abort_unless($files->count() === count($data['media_ids']), 404, __('messages.folder.assets_not_found'));
+        $this->assertSameDepartment($request, $files, $target);
+
+        $made = [];
+        foreach ($files as $file) {
+            $copy = $file->replicate(['checksum_sha256', 'current_version', 'duplicate_of_id',
+                'archived_from_status', 'archived_at', 'archived_by']);
+            $copy->name = __('messages.folder.copy_of', ['name' => $file->name]);
+            $copy->folder_id = $target?->id;
+            $copy->department_id = $target?->department_id ?: $file->department_id;
+            $copy->current_version = 1;
+            $copy->uploaded_by = $request->user()->id;
+            $copy->owner_user_id = $request->user()->id;
+            $copy->checksum_sha256 = $file->checksum_sha256;
+            $copy->file_path = $this->duplicateBytes($file);
+            $copy->save();
+
+            $audit->log($request, 'media.copied', $copy, 'Asset copied.', [
+                'from_media_file_id' => (int) $file->id, 'folder_id' => $target?->id,
+            ]);
+            $searchIndex->upsert($copy->fresh(['category', 'subcategory', 'department']));
+            $made[] = ['id' => (int) $copy->id, 'name' => $copy->name];
+        }
+
+        return response()->json([
+            'message' => __('messages.folder.copied', ['count' => count($made)]),
+            'files' => $made,
+            'folder_id' => $target?->id,
+        ]);
+    }
+
+    /**
+     * Write a second copy of an asset's bytes. A copy that shared one path
+     * would lose its original the first time either one was replaced.
+     */
+    private function duplicateBytes(MediaFile $file): ?string
+    {
+        // The same disk the uploader writes to; file_path is relative to it.
+        $disk = \Illuminate\Support\Facades\Storage::disk('media');
+        if (!$file->file_path || !$disk->exists($file->file_path)) return $file->file_path;
+
+        $extension = pathinfo($file->file_path, PATHINFO_EXTENSION);
+        $copyPath = preg_replace('/[^\/]+$/', '', $file->file_path)
+            .\Illuminate\Support\Str::uuid()->toString().($extension ? '.'.$extension : '');
+        $disk->copy($file->file_path, $copyPath);
+
+        return $copyPath;
+    }
+
+    /** An asset is only reachable by the department that owns it. */
+    private function assertAssetReachable(Request $request, MediaFile $file): void
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->role === 'super-admin' || (int) $file->department_id === (int) $user->department_id,
+            403,
+            __('messages.folder.own_department_only')
+        );
     }
 
     /**

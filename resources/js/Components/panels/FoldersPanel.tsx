@@ -3,12 +3,14 @@ import {
     ArrowLeft, ArrowRight, ArrowUp, RotateCw, Search, FolderPlus, UploadCloud, Pencil, Trash2,
     FolderInput, Tag, Globe2, ChevronRight, ChevronDown, Folder, FolderOpen, Image as ImageIcon,
     Video, Music, FileText, LayoutGrid, List, Columns3, X, Loader2,
+    Download, Copy, Scissors, ClipboardPaste, Eye,
 } from 'lucide-react';
 import type { MetadataFieldDefinition, AiTaggingState, AccessPolicy, Category, MasterDataMap, MetadataSettings, UploadSettings, User, VisibilityRole } from '../../types';
 import { formatBytes } from '../../format';
 import { getCsrf } from '../../upload';
 import { useTx } from '../../i18n';
 import FolderInspector from '../media/FolderInspector';
+import FolderPickerModal from '../modals/FolderPickerModal';
 
 export interface FolderNode {
     id:number; parent_id:number|null; name:string; description:string|null;
@@ -33,9 +35,19 @@ interface Props {
     onUpload:(files:File[],folderId:number|null)=>void;
     /** Changes whenever a transfer finishes, wherever it was started. */
     uploadsFinished:number;
+    /**
+     * Open an asset in the portal's preview. The workspace does not carry its
+     * own: it hands the id up and the one preview Browse uses opens over it.
+     */
+    onOpenFile:(id:number)=>void;
     onSuccess:(msg:string)=>void;
     onError:(msg:string)=>void;
 }
+
+/** What Cut or Copy is holding, until it is pasted somewhere. */
+type Clipboard={ids:number[];mode:'cut'|'copy'}|null;
+/** Which folder the picker is choosing, and what for. */
+type Picker={kind:'move-files'|'copy-files'|'move-folder';folderId?:number}|null;
 type ViewMode='icons'|'list'|'details';
 type MenuState={x:number;y:number;kind:'folder'|'file'|'blank';folderId?:number;fileId?:number}|null;
 
@@ -74,6 +86,8 @@ export default function FoldersPanel(p:Props){
     const [noThumb,setNoThumb]=useState<Set<number>>(new Set());
     const [history,setHistory]=useState<(number|null)[]>([null]);
     const [historyAt,setHistoryAt]=useState(0);
+    const [clipboard,setClipboard]=useState<Clipboard>(null);
+    const [picker,setPicker]=useState<Picker>(null);
     const fileInput=useRef<HTMLInputElement>(null);
     const folderInput=useRef<HTMLInputElement>(null);
 
@@ -87,6 +101,10 @@ export default function FoldersPanel(p:Props){
             if(target)query.set('folder_id',String(target));
             if(department)query.set('department_id',String(department));
             const data=await json(`/folders${query.toString()?`?${query}`:''}`);
+            // The folder we were standing in has gone - deleted here or by
+            // someone else. The server answers with the root instead of a 404
+            // so the screen keeps working; say so and stop asking for it.
+            if(data.vanished){p.onError(data.vanished);setFolderId(null);}
             setFolders(data.folders||[]);
             setFiles(data.files||[]);
             setDepartments(data.departments||[]);
@@ -227,10 +245,124 @@ export default function FoldersPanel(p:Props){
         const node=byId.get(id);
         if(!window.confirm(t('folders.prompt_delete',{name:node?.name||''})))return;
         try{
-            await json(`/folders/${id}`,'DELETE');
-            p.onSuccess(t('folders.deleted'));
+            const data=await json(`/folders/${id}`,'DELETE');
+            p.onSuccess(data.message||t('folders.deleted'));
+            // Step up into the parent rather than standing in a folder that no
+            // longer exists. Without this every later read asked the server for
+            // a deleted id and came back "No query results for model".
+            const inside=id===folderId||isAncestor(id,folderId);
+            if(inside)navigate(data.parent_id??null);
+            else await reload();
+        }catch(e){p.onError(e instanceof Error?e.message:t('folders.delete_failed'));}
+    };
+
+    /** Is `ancestor` somewhere above `node` in the tree? */
+    const isAncestor=useCallback((ancestor:number,node:number|null):boolean=>{
+        let at=node?byId.get(node)||null:null;
+        let guard=0;
+        while(at&&guard++<20){
+            if(at.parent_id===ancestor)return true;
+            at=at.parent_id?byId.get(at.parent_id)||null:null;
+        }
+        return false;
+    },[byId]);
+
+    /** The folder itself and everything under it - nowhere it may move into. */
+    const subtreeOf=useCallback((id:number)=>{
+        const out=new Set<number>([id]);
+        let grew=true;
+        while(grew){
+            grew=false;
+            for(const f of folders){
+                if(f.parent_id!==null&&out.has(f.parent_id)&&!out.has(f.id)){out.add(f.id);grew=true;}
+            }
+        }
+        return out;
+    },[folders]);
+
+    const moveFolder=async(id:number,parent:number|null)=>{
+        if(id===parent)return p.onError(t('folders.move_into_self'));
+        try{
+            const data=await json(`/folders/${id}`,'PATCH',{parent_id:parent});
+            p.onSuccess(data.message||t('folders.moved'));
+            await reload();
+        }catch(e){p.onError(e instanceof Error?e.message:t('folders.move_failed'));}
+    };
+
+    const renameFile=async(id:number)=>{
+        const file=files.find(f=>f.id===id);
+        const name=window.prompt(t('folders.prompt_rename_file'),file?.name||'');
+        if(!name?.trim()||name===file?.name)return;
+        try{
+            const data=await json(`/files/${id}/rename`,'PATCH',{name:name.trim()});
+            p.onSuccess(data.message||t('folders.renamed_file'));
+            await reload();
+        }catch(e){p.onError(e instanceof Error?e.message:t('folders.rename_failed'));}
+    };
+
+    const deleteFiles=async(ids:number[])=>{
+        if(!ids.length)return;
+        if(!window.confirm(t('folders.prompt_delete_files',{count:ids.length})))return;
+        try{
+            const data=await json('/files/bulk-delete','DELETE',{ids});
+            p.onSuccess(data.message||t('folders.files_deleted'));
+            setSelected(new Set());
             await reload();
         }catch(e){p.onError(e instanceof Error?e.message:t('folders.delete_failed'));}
+    };
+
+    /**
+     * One file downloads as itself; several are zipped by the server. Either
+     * way the portal decides who may have it - these are the same routes the
+     * preview and Browse use, and a refusal comes from there.
+     */
+    const downloadFiles=(ids:number[])=>{
+        if(!ids.length)return;
+        if(ids.length===1){window.location.href=`/files/${ids[0]}/download`;return;}
+        const form=document.createElement('form');
+        form.method='POST';
+        form.action='/files/bulk-download';
+        form.style.display='none';
+        const csrf=document.createElement('input');
+        csrf.name='_token';csrf.value=getCsrf();
+        form.appendChild(csrf);
+        for(const id of ids){
+            const field=document.createElement('input');
+            field.name='ids[]';field.value=String(id);
+            form.appendChild(field);
+        }
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    };
+
+    const copySelection=async(target:number|null)=>{
+        const ids=clipboard?.ids?.length?clipboard.ids:[...selected];
+        if(!ids.length)return p.onError(t('folders.nothing_to_copy'));
+        try{
+            const data=await json('/folders/copy-files','POST',{media_ids:ids,folder_id:target});
+            p.onSuccess(data.message);
+            setSelected(new Set());
+            await reload();
+        }catch(e){p.onError(e instanceof Error?e.message:t('folders.copy_failed'));}
+    };
+
+    /**
+     * Cut or Copy holds a selection; Paste puts it somewhere. Cut moves the
+     * asset — one asset, one history. Copy makes a second asset with its own
+     * id, which the duplicate warning will rightly recognise as a duplicate.
+     */
+    const pasteInto=async(target:number|null)=>{
+        if(!clipboard?.ids.length)return;
+        const {ids,mode}=clipboard;
+        setClipboard(null);
+        const url=mode==='cut'?'/folders/move-files':'/folders/copy-files';
+        try{
+            const data=await json(url,'POST',{media_ids:ids,folder_id:target});
+            p.onSuccess(data.message);
+            if(mode==='cut')setSelected(new Set());
+            await reload();
+        }catch(e){p.onError(e instanceof Error?e.message:t(mode==='cut'?'folders.move_failed':'folders.copy_failed'));}
     };
 
     const moveSelection=async(target:number|null)=>{
@@ -243,14 +375,12 @@ export default function FoldersPanel(p:Props){
         }catch(e){p.onError(e instanceof Error?e.message:t('folders.move_failed'));}
     };
 
-    const moveViaPrompt=()=>{
-        const options=folders.map(f=>`${f.id} — ${'  '.repeat(f.depth)}${f.name}`).join('\n');
-        const answer=window.prompt(`${t('folders.prompt_move',{count:selected.size})}\n${t('folders.prompt_move_hint')}\n\n${options}`);
-        if(answer===null)return;
-        const id=Number(answer.trim());
-        if(Number.isNaN(id))return p.onError(t('folders.not_a_number'));
-        void moveSelection(id===0?null:id);
-    };
+    /**
+     * Choosing where something goes is a list you point at, not a number you
+     * type. This used to be a window.prompt listing every folder as "id — name".
+     */
+    const openPicker=(kind:'move-files'|'copy-files'|'move-folder',folder?:number)=>
+        setPicker({kind,folderId:folder});
 
     const onDropOnFolder=(target:number)=>{if(selected.size)void moveSelection(target);};
 
@@ -314,11 +444,19 @@ export default function FoldersPanel(p:Props){
                             <button className="exp-cmd" onClick={()=>pickFiles('folder')}><FolderInput size={15}/> {t('folders.upload_folder')}</button>
                         </>}
                         <span className="exp-sep"/>
-                        <button className="exp-cmd" disabled={!selected.size} onClick={moveViaPrompt}><FolderInput size={15}/> {t('folders.move_to')}</button>
+                        <button className="exp-cmd" disabled={!selected.size} onClick={()=>downloadFiles([...selected])}><Download size={15}/> {t('folders.download')}</button>
+                        <button className="exp-cmd" disabled={!selected.size} onClick={()=>setClipboard({ids:[...selected],mode:'cut'})}><Scissors size={15}/> {t('folders.cut')}</button>
+                        <button className="exp-cmd" disabled={!selected.size} onClick={()=>setClipboard({ids:[...selected],mode:'copy'})}><Copy size={15}/> {t('folders.copy')}</button>
+                        <button className="exp-cmd" disabled={!clipboard} title={clipboard?undefined:t('folders.nothing_held')} onClick={()=>void pasteInto(folderId)}>
+                            <ClipboardPaste size={15}/> {t('folders.paste')}{clipboard?` (${clipboard.ids.length})`:''}
+                        </button>
+                        <button className="exp-cmd" disabled={!selected.size} onClick={()=>openPicker('move-files')}><FolderInput size={15}/> {t('folders.move_to')}</button>
+                        <button className="exp-cmd" disabled={selected.size!==1} onClick={()=>void renameFile([...selected][0])}><Pencil size={15}/> {t('folders.rename')}</button>
+                        <button className="exp-cmd" disabled={!selected.size} onClick={()=>void deleteFiles([...selected])}><Trash2 size={15}/> {t('folders.delete')}</button>
                         <button className="exp-cmd" disabled={!canDescribe} title={canDescribe?undefined:t('folders.describe_needs_target')} onClick={()=>setInspector('metadata')}><Tag size={15}/> {t('folders.describe')}</button>
                         {isAdmin&&<button className="exp-cmd" disabled={!targetFolder} title={targetFolder?undefined:t('folders.publish_needs_folder')} onClick={()=>setInspector('publish')}><Globe2 size={15}/> {t('folders.publish_folder')}</button>}
                         <span className="exp-grow"/>
-                        <button className="exp-cmd icon" title={t('folders.refresh')} onClick={()=>void load(folderId)}>
+                        <button className="exp-cmd icon" title={t('folders.refresh')} onClick={()=>void reload()}>
                             {loading?<Loader2 size={15} className="spin"/>:<RotateCw size={15}/>}
                         </button>
                     </div>
@@ -456,6 +594,7 @@ export default function FoldersPanel(p:Props){
                                                 draggable
                                                 onDragStart={()=>{if(!selected.has(f.id))setSelected(new Set([f.id]));}}
                                                 onClick={e=>clickFile(e,f)}
+                                                onDoubleClick={()=>p.onOpenFile(f.id)}
                                                 onContextMenu={e=>{e.preventDefault();e.stopPropagation();if(!selected.has(f.id))setSelected(new Set([f.id]));setMenu({x:e.clientX,y:e.clientY,kind:'file',fileId:f.id});}}
                                             >
                                                 <span className="glyph">
@@ -497,6 +636,7 @@ export default function FoldersPanel(p:Props){
                                                 draggable
                                                 onDragStart={()=>{if(!selected.has(f.id))setSelected(new Set([f.id]));}}
                                                 onClick={e=>clickFile(e,f)}
+                                                onDoubleClick={()=>p.onOpenFile(f.id)}
                                                 onContextMenu={e=>{e.preventDefault();e.stopPropagation();if(!selected.has(f.id))setSelected(new Set([f.id]));setMenu({x:e.clientX,y:e.clientY,kind:'file',fileId:f.id});}}
                                             >
                                                 <span className="name"><Icon size={15} style={{color:'var(--color-primary)'}}/><span>{f.name}</span></span>
@@ -566,6 +706,10 @@ export default function FoldersPanel(p:Props){
                     {menu.kind==='folder'&&menu.folderId&&<>
                         <button onClick={()=>{navigate(menu.folderId!);setMenu(null);}}><FolderOpen size={14}/> {t('folders.open')}</button>
                         {isAdmin&&<button onClick={()=>{setMenu(null);void renameFolder(menu.folderId!);}}><Pencil size={14}/> {t('folders.rename')}</button>}
+                        {isAdmin&&<button onClick={()=>{setMenu(null);openPicker('move-folder',menu.folderId!);}}><FolderInput size={14}/> {t('folders.move_folder')}</button>}
+                        {clipboard&&<button onClick={()=>{const target=menu.folderId!;setMenu(null);void pasteInto(target);}}>
+                            <ClipboardPaste size={14}/> {t('folders.paste_into')}
+                        </button>}
                         <hr/>
                         <button onClick={()=>{setSelectedFolder(menu.folderId!);setSelected(new Set());setInspector('metadata');setMenu(null);}}><Tag size={14}/> {t('folders.describe_folder')}</button>
                         {isAdmin&&<button onClick={()=>{setSelectedFolder(menu.folderId!);setSelected(new Set());setInspector('publish');setMenu(null);}}><Globe2 size={14}/> {t('folders.publish_folder_menu')}</button>}
@@ -574,10 +718,27 @@ export default function FoldersPanel(p:Props){
                         {isAdmin&&<button className="danger" onClick={()=>{setMenu(null);void deleteFolder(menu.folderId!);}}><Trash2 size={14}/> {t('folders.delete')}</button>}
                     </>}
                     {menu.kind==='file'&&<>
-                        <button onClick={()=>{setMenu(null);moveViaPrompt();}}><FolderInput size={14}/> {t('folders.move_to')}</button>
-                        <button onClick={()=>{setInspector('metadata');setMenu(null);}}><Tag size={14}/> {selected.size>1?t('folders.describe_selection',{count:selected.size}):t('folders.describe_one')}</button>
+                        <button onClick={()=>{setMenu(null);p.onOpenFile(menu.fileId!);}}><Eye size={14}/> {t('folders.open_file')}</button>
+                        <button onClick={()=>{setMenu(null);downloadFiles(selected.size>1?[...selected]:[menu.fileId!]);}}>
+                            <Download size={14}/> {selected.size>1?t('folders.download_selection',{count:selected.size}):t('folders.download')}
+                        </button>
                         <hr/>
+                        <button onClick={()=>{setMenu(null);setClipboard({ids:selected.size?[...selected]:[menu.fileId!],mode:'cut'});}}>
+                            <Scissors size={14}/> {t('folders.cut')}
+                        </button>
+                        <button onClick={()=>{setMenu(null);setClipboard({ids:selected.size?[...selected]:[menu.fileId!],mode:'copy'});}}>
+                            <Copy size={14}/> {t('folders.copy')}
+                        </button>
+                        <button onClick={()=>{setMenu(null);openPicker('move-files');}}><FolderInput size={14}/> {t('folders.move_to')}</button>
+                        <button onClick={()=>{setMenu(null);openPicker('copy-files');}}><Copy size={14}/> {t('folders.copy_to')}</button>
+                        <hr/>
+                        <button onClick={()=>{setMenu(null);void renameFile(menu.fileId!);}}><Pencil size={14}/> {t('folders.rename')}</button>
+                        <button onClick={()=>{setInspector('metadata');setMenu(null);}}><Tag size={14}/> {selected.size>1?t('folders.describe_selection',{count:selected.size}):t('folders.describe_one')}</button>
                         <button onClick={()=>{setMenu(null);void moveSelection(null);}}><ArrowUp size={14}/> {t('folders.move_to_root')}</button>
+                        <hr/>
+                        <button className="danger" onClick={()=>{setMenu(null);void deleteFiles(selected.size?[...selected]:[menu.fileId!]);}}>
+                            <Trash2 size={14}/> {selected.size>1?t('folders.delete_selection',{count:selected.size}):t('folders.delete')}
+                        </button>
                     </>}
                     {menu.kind==='blank'&&<>
                         {isAdmin&&<button onClick={()=>{setMenu(null);void createFolder();}}><FolderPlus size={14}/> {t('folders.new_folder')}</button>}
@@ -596,10 +757,40 @@ export default function FoldersPanel(p:Props){
                             title={targetFolder?undefined:t('folders.publish_needs_folder')}
                             onClick={()=>{setInspector('publish');setMenu(null);}}
                         ><Globe2 size={14}/> {t('folders.publish_folder_menu')}</button>}
+                        {clipboard&&<button onClick={()=>{setMenu(null);void pasteInto(folderId);}}>
+                            <ClipboardPaste size={14}/> {clipboard.mode==='cut'
+                                ?t('folders.paste_moved',{count:clipboard.ids.length})
+                                :t('folders.paste_copied',{count:clipboard.ids.length})}
+                        </button>}
                         <hr/>
                         <button onClick={()=>{setMenu(null);void reload();}}><RotateCw size={14}/> {t('folders.refresh')}</button>
                     </>}
                 </div>
+            )}
+
+            {picker&&(
+                <FolderPickerModal
+                    folders={folders}
+                    onClose={()=>setPicker(null)}
+                    title={picker.kind==='move-folder'
+                        ?t('folders.picker_move_folder',{name:byId.get(picker.folderId!)?.name||''})
+                        :picker.kind==='copy-files'
+                            ?t('folders.picker_copy_files',{count:selected.size})
+                            :t('folders.picker_move_files',{count:selected.size})}
+                    confirmLabel={picker.kind==='copy-files'?t('folders.copy_here'):t('folders.move_here')}
+                    currentId={picker.kind==='move-folder'
+                        ?(byId.get(picker.folderId!)?.parent_id??null)
+                        :folderId}
+                    // A folder cannot move into itself or into anything below it.
+                    disabledIds={picker.kind==='move-folder'?subtreeOf(picker.folderId!):undefined}
+                    onPick={target=>{
+                        const choice=picker;
+                        setPicker(null);
+                        if(choice.kind==='move-folder')void moveFolder(choice.folderId!,target);
+                        else if(choice.kind==='copy-files')void copySelection(target);
+                        else void moveSelection(target);
+                    }}
+                />
             )}
         </section>
     );

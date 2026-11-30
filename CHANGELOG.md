@@ -1,5 +1,34 @@
 # Karyalay Portal - Changelog
 
+## v19.24 - The Folder Workspace Does the Work (2026-11-30)
+
+- A week of real use produced a list from a user on 28 November. Most of it was one sentence:
+  "folder delete karti vakhate ane rename karti vakhate err ave che".
+- **Renaming and deleting a folder always worked, and always said they had failed.** Both actions
+  ended in `back()`, a 302. The workspace calls them with `fetch`, and fetch follows a redirect
+  with the *same method*, so a rename became `PATCH /` and a delete `DELETE /` - neither is a
+  route, so 405 came back and the screen reported a failure for work already done. All three
+  folder actions, and the Recycle Bin move, now answer JSON when asked for JSON.
+- **And then the screen was stranded.** It kept standing in the folder it had just deleted, so
+  every later read asked for a dead id and got *"No query results for model [MediaFolder] 13"* -
+  the error in the screenshot. A delete now steps up into the parent, and a folder that has gone
+  returns the department root with a note instead of a 404.
+- **Moving a file was a puzzle, not a feature.** It opened a `window.prompt` listing every folder
+  as "id — name" and asked the person to type the number back. It is now a folder picker: search,
+  the tree with its counts, the destination spelled out, and a disabled button until one is chosen.
+- **A folder can be moved.** Same picker, with the folder itself and everything beneath it shown
+  disabled, because that is the one place it cannot go.
+- **A file opens.** Double-clicking one did nothing at all; it now opens the same preview Browse
+  uses - the portal has one preview, not two.
+- **The file menu is a file menu**: Open, Download, Cut, Copy, Move to…, Copy to…, Rename,
+  Describe, Delete. The toolbar carries the same actions for a selection.
+- **Copy makes a second asset** - its own id, its own history from version one, and **its own
+  bytes on disk**, so replacing one can never quietly destroy the other's current version. The
+  duplicate warning will recognise it, which is correct: it is a duplicate, deliberately.
+- **An asset can be renamed.** The extension stays whatever the bytes are, because that is what
+  the portal decides the media type from and what a download is served as; the name in front of it
+  is yours. The search index is updated in the request, not in a queued job.
+
 ## v19.23 - The F06 Demonstration, Scripted (2026-11-26)
 
 - F06 gated the rollout on a demonstration, not on an explanation: "Demonstrate search/list/path
