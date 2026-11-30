@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router, Link } from '@inertiajs/react';
-import { Folders, ShieldCheck, SlidersHorizontal, Sun, Moon, Search, Menu, PlusCircle, FolderPlus, Pencil, LogOut, ChevronRight, Database, Bell, BarChart3, Activity, BookOpen, FolderTree } from 'lucide-react';
+import { Folders, ShieldCheck, SlidersHorizontal, Sun, Moon, Search, Menu, LogOut, Bell, BarChart3, Activity, BookOpen, FolderTree } from 'lucide-react';
 import type { Category, PortalNotification, SearchSettings, User, UserRole } from '../types';
 import { usePortalBranding } from '../branding';
 import { applySessionTheme, writeModeOverride } from '../theme';
@@ -21,6 +21,13 @@ export default function AppLayout(p:Props){
  const initials=p.currentUser.name.split(' ').map(n=>n[0]).join('').slice(0,3);
  return <div className="app-container"><aside className={`sidebar${sidebarOpen?' active':''}`}><div className="sidebar-logo-container"><div className="sidebar-logo"><img src={branding.logo_url} alt={branding.portal_name} onError={e=>{if(!e.currentTarget.src.endsWith('/logo.svg'))e.currentTarget.src='/logo.svg';else e.currentTarget.style.display='none'}}/><span>{branding.portal_name}</span></div></div><nav className="sidebar-nav">
   <button className={`nav-item${p.activeTab==='folders-panel'?' active':''}`} onClick={()=>{p.onTabSwitch('folders-panel');setSidebarOpen(false)}}><FolderTree/><span>{t('nav.folders')}</span></button>
+  {/*
+    Browse is still where a search lands, but it is a place you can walk to
+    again. v19.20 took it out of the navigation on the review's "one
+    navigation" finding; a user then reported the home page as missing, which
+    is what it felt like. Folders stays home and stays first.
+  */}
+  <button className={`nav-item${p.activeTab==='browse-panel'?' active':''}`} onClick={()=>{p.onTabSwitch('browse-panel');setSidebarOpen(false)}}><Folders/><span>{t('nav.browse')}</span></button>
   {p.canViewAccess&&<button className={`nav-item${p.activeTab==='access-panel'?' active':''}`} onClick={()=>{p.onTabSwitch('access-panel');setSidebarOpen(false)}}><ShieldCheck/><span>{t('nav.access')}</span></button>}
   {p.canViewReports&&<button className={`nav-item${p.activeTab==='reports-panel'?' active':''}`} onClick={()=>{p.onTabSwitch('reports-panel');setSidebarOpen(false)}}><BarChart3/><span>{t('nav.reports')}</span></button>}
   {p.canViewIntegrations&&<button className={`nav-item${p.activeTab==='integrations-panel'?' active':''}`} onClick={()=>{p.onTabSwitch('integrations-panel');setSidebarOpen(false)}}><Activity/><span>{t('nav.integrations')}</span></button>}

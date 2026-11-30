@@ -57,7 +57,13 @@ export default function Dashboard({categories,departments,appVersion,files,users
  const toast=(message:string,type:'success'|'error')=>{const id=crypto.randomUUID();setToasts(x=>[...x,{id,message,type}]);setTimeout(()=>setToasts(x=>x.filter(t=>t.id!==id)),4000)};
  const canUpload=simulatedRole!=='viewer'&&Boolean(effectivePageAccess.upload),canDelete=['super-admin','department-admin'].includes(simulatedRole),canBulkEdit=['super-admin','department-admin','department-operator'].includes(simulatedRole),canManageRoles=simulatedRole==='super-admin',canConfigCategories=['super-admin','department-admin'].includes(simulatedRole),canManageDepartments=simulatedRole==='super-admin',canViewAccess=Boolean(effectivePageAccess.access),canViewReports=Boolean(effectivePageAccess.reports),canViewIntegrations=['super-admin','department-admin'].includes(simulatedRole)&&Boolean(effectivePageAccess.integrations),canViewUserGuide=userGuideAccess.can_view&&Boolean(effectivePageAccess.guide),canViewSettings=['super-admin','department-admin'].includes(simulatedRole)&&Boolean(effectivePageAccess.settings);
  const roleChange=(role:UserRole)=>router.post('/simulate-role',{role},{preserveState:true,onSuccess:()=>toast(`Switched to ${role} view`,'success'),onError:()=>toast('Failed to switch role','error')});
- const switchTab=(tab:ActiveTab)=>{const panel=TAB_TO_PANEL[tab];router.get('/',{...filters,panel:panel==='browse'?undefined:panel},{preserveState:true,preserveScroll:true,only:['filters']});};
+ /**
+  * Every tab names its panel, Browse included. It used to leave Browse's panel
+  * off because an empty panel meant Browse; since v19.20 an empty panel means
+  * the folder workspace, so leaving it off would send Browse back to Folders
+  * and the nav entry would do nothing.
+  */
+ const switchTab=(tab:ActiveTab)=>{router.get('/',{...filters,panel:TAB_TO_PANEL[tab]},{preserveState:true,preserveScroll:true,only:['filters']});};
  // `panel` used to be cleared on every filter change, because Browse was
  // where an empty panel landed. Since v19.20 that is the folder workspace,
  // so a filter change has to stay where it is and only an explicit panel

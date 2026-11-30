@@ -62,6 +62,7 @@ return [
         'has_media' => 'This department owns media. Disable it or transfer assets before deletion.',
     ],
     'user' => [
+        'profile_updated' => ':name updated.',
         'import_complete' => 'Import complete: :created created, :updated updated, :errors error(s).',
         'external_disabled' => 'Department Admin external-access management is disabled by Super Admin.',
         'reset_run_complete' => 'Password reset email run complete: :sent sent, :failed failed.',

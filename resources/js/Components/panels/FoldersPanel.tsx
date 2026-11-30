@@ -46,6 +46,8 @@ interface Props {
 
 /** What Cut or Copy is holding, until it is pasted somewhere. */
 type Clipboard={ids:number[];mode:'cut'|'copy'}|null;
+/** One row of the Recycle Bin. */
+interface BinItem{id:number;name:string;type:string;size:number;department:string|null;current_version:number;deleted_at:string|null}
 /** Which folder the picker is choosing, and what for. */
 type Picker={kind:'move-files'|'copy-files'|'move-folder';folderId?:number}|null;
 type ViewMode='icons'|'list'|'details';
@@ -88,6 +90,8 @@ export default function FoldersPanel(p:Props){
     const [historyAt,setHistoryAt]=useState(0);
     const [clipboard,setClipboard]=useState<Clipboard>(null);
     const [picker,setPicker]=useState<Picker>(null);
+    const [bin,setBin]=useState(false);
+    const [binItems,setBinItems]=useState<BinItem[]>([]);
     const fileInput=useRef<HTMLInputElement>(null);
     const folderInput=useRef<HTMLInputElement>(null);
 
@@ -382,6 +386,37 @@ export default function FoldersPanel(p:Props){
     const openPicker=(kind:'move-files'|'copy-files'|'move-folder',folder?:number)=>
         setPicker({kind,folderId:folder});
 
+    // ------------------------------------------------------- the Recycle Bin
+
+    /** Who may open the bin at all. The server decides again on every call. */
+    const canSeeBin=p.currentUser.role==='super-admin'||p.currentUser.role==='department-admin';
+    const canPurge=p.currentUser.role==='super-admin';
+
+    const loadBin=useCallback(async()=>{
+        try{
+            const data=await json('/files/recycle-bin/items');
+            setBinItems(data.items||[]);
+        }catch(e){p.onError(e instanceof Error?e.message:t('folders.bin_read_failed'));}
+    },[p,t]);
+
+    const restoreFromBin=async(item:BinItem)=>{
+        try{
+            const data=await json(`/files/recycle-bin/${item.id}/restore`,'POST');
+            p.onSuccess(data.message||t('folders.restored'));
+            await loadBin();
+            await reload();
+        }catch(e){p.onError(e instanceof Error?e.message:t('folders.restore_failed'));}
+    };
+
+    const purgeFromBin=async(item:BinItem)=>{
+        if(!window.confirm(t('folders.prompt_purge',{name:item.name})))return;
+        try{
+            const data=await json(`/files/recycle-bin/${item.id}/permanent`,'DELETE');
+            p.onSuccess(data.message||t('folders.purged'));
+            await loadBin();
+        }catch(e){p.onError(e instanceof Error?e.message:t('folders.purge_failed'));}
+    };
+
     const onDropOnFolder=(target:number)=>{if(selected.size)void moveSelection(target);};
 
     const pickFiles=(mode:'files'|'folder')=>{
@@ -515,8 +550,8 @@ export default function FoldersPanel(p:Props){
                             )}
                             <div className="exp-tree-group">{t('folders.group_folders')}</div>
                             <button
-                                className={`exp-node${!folderId?' active':''}`}
-                                onClick={()=>navigate(null)}
+                                className={`exp-node${!folderId&&!bin?' active':''}`}
+                                onClick={()=>{setBin(false);navigate(null);}}
                                 onDragOver={e=>{if(selected.size)e.preventDefault();}}
                                 onDrop={e=>{e.preventDefault();if(selected.size)void moveSelection(null);}}
                             >
@@ -525,6 +560,22 @@ export default function FoldersPanel(p:Props){
                                 <span className="label">{t('folders.library_root')}</span>
                             </button>
                             {childrenOf(null).map(treeNode)}
+
+                            {/*
+                              The Recycle Bin, where a file manager keeps it,
+                              rather than four clicks deep in Settings. It shows
+                              what this person may restore and nothing else -
+                              a Department Admin sees their own department.
+                            */}
+                            {canSeeBin&&<button
+                                className={`exp-node${bin?' active':''}`}
+                                style={{marginTop:8}}
+                                onClick={()=>{setBin(true);void loadBin();}}
+                            >
+                                <span className="twisty"/>
+                                <Trash2 size={15}/>
+                                <span className="label">{t('folders.recycle_bin')}</span>
+                            </button>}
                         </div>
 
                         <div
@@ -532,7 +583,38 @@ export default function FoldersPanel(p:Props){
                             onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY,kind:'blank'});}}
                             onClick={e=>{if(e.target===e.currentTarget){setSelected(new Set());setSelectedFolder(null);}}}
                         >
-                            {visibleFolders.length>0&&<>
+                            {bin&&<>
+                                <div className="exp-group-head">
+                                    <Trash2 size={12} className="caret"/> {t('folders.recycle_bin')}
+                                    <span className="count">({binItems.length})</span>
+                                </div>
+                                <p className="setting-help" style={{padding:'4px 2px 10px'}}>{t('folders.bin_help')}</p>
+                                {!binItems.length&&<p className="setting-help" style={{padding:'10px 2px'}}>{t('folders.bin_empty')}</p>}
+                                <div className="exp-rows">
+                                    {binItems.map(item=>(
+                                        <div className="exp-row exp-cols-details" key={item.id}>
+                                            <span className="name">
+                                                {(()=>{const Icon=KIND_ICON[item.type as FolderFile['type']]||FileText;return <Icon size={15}/>;})()}
+                                                <span>{item.name}</span>
+                                            </span>
+                                            <span className="muted col-hide">{item.department||'—'}</span>
+                                            <span className="muted col-hide">
+                                                {item.deleted_at?new Date(item.deleted_at).toLocaleString():'—'}
+                                            </span>
+                                            <span className="muted col-hide">{formatBytes(item.size)}</span>
+                                            <span style={{display:'flex',gap:6}}>
+                                                <button className="btn btn-secondary" onClick={()=>void restoreFromBin(item)}>
+                                                    <RotateCw size={13}/> {t('folders.restore')}
+                                                </button>
+                                                {canPurge&&<button className="icon-btn danger" title={t('folders.purge')}
+                                                    onClick={()=>void purgeFromBin(item)}><Trash2 size={15}/></button>}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </>}
+
+                            {!bin&&visibleFolders.length>0&&<>
                                 <div className="exp-group-head"><ChevronDown size={12} className="caret"/> {t('folders.group_folders')} <span className="count">({visibleFolders.length})</span></div>
                                 {view==='icons'?(
                                     <div className="exp-tiles">
@@ -575,15 +657,15 @@ export default function FoldersPanel(p:Props){
                                 )}
                             </>}
 
-                            <div className="exp-group-head"><ChevronDown size={12} className="caret"/> {t('folders.group_files')} <span className="count">({visibleFiles.length})</span></div>
+                            {!bin&&<div className="exp-group-head"><ChevronDown size={12} className="caret"/> {t('folders.group_files')} <span className="count">({visibleFiles.length})</span></div>}
 
-                            {visibleFiles.length===0&&!loading&&(
+                            {!bin&&visibleFiles.length===0&&!loading&&(
                                 <p className="setting-help" style={{padding:'14px 2px'}}>
                                     {filter?t('folders.no_match'):t('folders.empty_folder')}
                                 </p>
                             )}
 
-                            {view==='icons'?(
+                            {!bin&&(view==='icons'?(
                                 <div className="exp-tiles">
                                     {visibleFiles.map(f=>{
                                         const Icon=KIND_ICON[f.type]||FileText;
@@ -650,13 +732,13 @@ export default function FoldersPanel(p:Props){
                                         );
                                     })}
                                 </div>
-                            )}
+                            ))}
                         </div>
                     </div>
 
                     {/* status bar */}
                     <div className="exp-status">
-                        <span>{tc('folders.items',visibleFolders.length+visibleFiles.length)}</span>
+                        <span>{bin?tc('folders.items',binItems.length):tc('folders.items',visibleFolders.length+visibleFiles.length)}</span>
                         {selected.size>0&&<span>{t('folders.selected',{count:selected.size})}</span>}
                         {draftCount>0&&<span style={{color:'var(--color-warning)'}}>{t('folders.need_describing',{count:draftCount})}</span>}
                         <span className="view-toggle">
