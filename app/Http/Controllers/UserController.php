@@ -98,6 +98,38 @@ class UserController extends Controller
         return response()->json(['message'=>__('messages.user.status_changed', ['name' => $user->name, 'status' => $data['status']])]);
     }
 
+    /**
+     * Correct a person's name or email after the account exists.
+     *
+     * There was no way to do it at all: a name typed wrongly on the day the
+     * account was made stayed wrong, and a changed email meant a new account.
+     * Reported on 28 November 2026 - "roles and user na name changebal nathi".
+     *
+     * The email is the sign-in, so changing it is a real event: it is audited
+     * with both values, and it cannot collide with another account.
+     */
+    public function updateProfile(Request $request, User $user, AuditService $audit)
+    {
+        abort_unless($request->user()->role === 'super-admin', 403);
+
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'email' => ['required', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
+        ]);
+
+        $before = ['name' => $user->name, 'email' => $user->email];
+        $user->update(['name' => $data['name'], 'email' => strtolower(trim($data['email']))]);
+
+        $audit->log($request, 'user.profile.updated', $user, 'User name or email changed.', [
+            'before' => $before, 'after' => ['name' => $user->name, 'email' => $user->email],
+        ]);
+
+        return response()->json([
+            'message' => __('messages.user.profile_updated', ['name' => $user->name]),
+            'user' => ['id' => (int) $user->id, 'name' => $user->name, 'email' => $user->email],
+        ]);
+    }
+
     public function updatePermissionSet(Request $request, User $user, AuditService $audit)
     {
         abort_unless($request->user()->role==='super-admin',403);

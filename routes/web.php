@@ -185,6 +185,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/sessions/{sessionId}', [SessionController::class, 'destroy'])->name('sessions.destroy');
     Route::delete('/users/{user}/sessions', [SessionController::class, 'destroyUser'])->name('users.sessions.destroy')->middleware('role:super-admin');
     Route::post('/users', [UserController::class, 'store'])->name('users.store')->middleware(['role:super-admin,department-admin','page:settings']);
+    // A name typed wrongly on the day the account was made used to stay wrong.
+    Route::patch('/users/{user}/profile', [UserController::class, 'updateProfile'])->name('users.profile')->middleware(['role:super-admin','page:settings']);
     Route::patch('/users/{user}/status', [UserController::class, 'updateStatus'])->name('users.status')->middleware(['role:super-admin','page:settings']);
     Route::patch('/users/{user}/permission-set', [UserController::class, 'updatePermissionSet'])->name('users.permission-set')->middleware(['role:super-admin','page:settings']);
     Route::post('/users/{user}/temporary-password', [UserController::class, 'temporaryPassword'])->name('users.temporary-password')->middleware(['role:super-admin','page:settings']);

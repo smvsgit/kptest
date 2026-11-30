@@ -128,14 +128,39 @@ class OneNavigationModelTest extends TestCase
         $this->assertStringNotContainsString("onCategorySelect", $layout);
     }
 
-    public function test_browse_is_no_longer_a_place_in_the_navigation(): void
+    /**
+     * v19.20 took Browse out of the navigation entirely, on F02's "one
+     * navigation" finding. A user then reported the home page as missing
+     * (28 November 2026), which is exactly what its absence felt like, and the
+     * owner chose to put it back.
+     *
+     * What F02 actually asked for is unchanged and is what this now asserts:
+     * one canonical tree, the folder workspace first and home, and category
+     * only as a filter. Browse being reachable is a second door into the same
+     * library, not a second navigation structure.
+     */
+    public function test_the_folder_workspace_is_first_and_browse_is_reachable_again(): void
     {
         $layout = (string) file_get_contents(base_path('resources/js/Layouts/AppLayout.tsx'));
 
-        $this->assertStringNotContainsString("activeTab==='browse-panel'?' active'", $layout,
-            'Browse is where a search lands, not an entry you click.');
-        $this->assertStringContainsString("activeTab==='folders-panel'?' active'", $layout,
-            'The folder workspace is still in the navigation, and is now first.');
+        $folders = strpos($layout, "activeTab==='folders-panel'?' active'");
+        $browse = strpos($layout, "activeTab==='browse-panel'?' active'");
+
+        $this->assertNotFalse($folders, 'The folder workspace must be in the navigation.');
+        $this->assertNotFalse($browse, 'Browse is reachable again; its absence read as a missing home page.');
+        $this->assertLessThan($browse, $folders, 'The folder workspace is home, so it comes first.');
+    }
+
+    /** And an entry that leads nowhere is worse than no entry at all. */
+    public function test_switching_to_browse_actually_names_its_panel(): void
+    {
+        $dashboard = (string) file_get_contents(base_path('resources/js/Pages/Dashboard.tsx'));
+
+        // An empty panel has meant the folder workspace since v19.20, so a
+        // switchTab that dropped Browse's panel would send Browse to Folders.
+        $this->assertStringNotContainsString("panel:panel==='browse'?undefined:panel", $dashboard,
+            'Browse must name its own panel, or the navigation entry does nothing.');
+        $this->assertStringContainsString('panel:TAB_TO_PANEL[tab]', $dashboard);
     }
 
     public function test_the_portal_opens_on_the_folder_workspace(): void

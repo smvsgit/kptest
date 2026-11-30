@@ -1,5 +1,35 @@
 # Karyalay Portal - Changelog
 
+## v19.25 - Browse, the Bin, and Names (2026-11-30)
+
+- The rest of the 28 November list, on the owner's decisions.
+- **"nava update pachi home page j gayab che."** v19.20 took Browse out of the navigation on F02's
+  one-navigation finding, and its absence read as the home page going missing. **Browse is back in
+  the sidebar**, under Folders - a second door into the same library, not a second navigation
+  structure. The folder workspace stays home and stays first, and the sidebar still carries no
+  category tree.
+  - The entry would have led nowhere: `switchTab` left Browse's panel off, because an empty panel
+    used to mean Browse. Since v19.20 an empty panel means Folders, so clicking Browse would have
+    returned to Folders. Every tab names its own panel now.
+- **The Recycle Bin is in Folders**, at the foot of the tree where a file manager keeps it, instead
+  of four clicks deep in Settings. It lists what you may restore, with Restore beside each item and
+  permanent deletion still Super Admin only. **Who may open it has not changed** - a Department
+  Admin sees their own department - because that is a security boundary, not a placement.
+- **"roles and user na name changebal nathi."** A name typed wrongly on the day an account was made
+  stayed wrong for good, and a changed email meant a second account. A Super Admin can now correct
+  a person's **name and email**, audited with both the old and new values and refused if the email
+  belongs to someone else.
+- **A built-in role can be renamed** - the label only. Its slug and base role do not move, and
+  nothing in the portal finds a role by its name, so "Viewer" can read "Darshan Viewer" without
+  anything about permissions changing. A built-in role still cannot change its base or be switched
+  off.
+- **New role** sits beside the Role Management heading: name it and it exists, with its base
+  defaults, ready to set up on its own card. The long form is still there.
+- **Settings → Search stopped lying.** Two lines had said "AI/Semantic search is intentionally not
+  active in v02.01" since long before v19.17 shipped it. They now say what is actually true: it is
+  off until an administrator configures it, and even then a search only reaches a provider when the
+  person searching asks for it.
+
 ## v19.24 - The Folder Workspace Does the Work (2026-11-30)
 
 - A week of real use produced a list from a user on 28 November. Most of it was one sentence:
