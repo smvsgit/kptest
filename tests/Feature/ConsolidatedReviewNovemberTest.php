@@ -254,6 +254,55 @@ class ConsolidatedReviewNovemberTest extends TestCase
     }
 
     /**
+     * The other way to blank the page with a hook, which the check above does
+     * not see: a hook placed *after* an early return. The hook is inside the
+     * component body, so the brace count is fine and tsc is happy, but it runs
+     * on some renders and not others - React counts a different number of
+     * hooks and throws #310, and the page goes white exactly as it did in
+     * v19.12.
+     *
+     * I did this to the upload tray on 30 November: the tray returns null
+     * while its queue is empty, and the new measuring effect went below that
+     * line. It blanked the portal the moment an upload started.
+     */
+    public function test_no_hook_is_called_after_an_early_return(): void
+    {
+        $offenders = [];
+        $base = base_path('resources/js');
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base));
+        // Exactly four spaces: the top level of a component body in this codebase.
+        // A `return false` inside a .filter() callback is indented further and
+        // is not an early return from the component at all.
+        $hook = '/^ {4}(?:const\s+\w+\s*=\s*)?use(?:State|Effect|Ref|Memo|Callback|LayoutEffect|T|Tx|Translation)\s*[(<]/';
+
+        foreach ($files as $file) {
+            if (!$file->isFile() || !preg_match('/\.tsx$/', $file->getFilename())) continue;
+            $lines = explode("\n", (string) file_get_contents($file->getPathname()));
+
+            $returnedAt = null;
+            foreach ($lines as $i => $line) {
+                // A new component starts a new count: one component's early
+                // return says nothing about the next component's hooks.
+                if (preg_match('/^(?:export\s+)?(?:default\s+)?function\s+\w+|^(?:export\s+)?const\s+\w+\s*=\s*(?:\([^)]*\)|\w+)\s*=>/', $line)) {
+                    $returnedAt = null;
+                }
+                // A bare early return at the top level of a component body.
+                if ($returnedAt === null && preg_match('/^ {4}(?:if\s*\(.*\)\s*)?return\s+(null|false|undefined)\s*;/', $line)) {
+                    $returnedAt = $i + 1;
+                    continue;
+                }
+                if ($returnedAt !== null && preg_match($hook, $line)) {
+                    $offenders[] = str_replace(base_path().DIRECTORY_SEPARATOR, '', $file->getPathname())
+                        .':'.($i + 1).' (early return on line '.$returnedAt.')';
+                }
+            }
+        }
+
+        $this->assertSame([], $offenders,
+            'A hook below an early return runs on some renders and not others: React error #310, blank page.');
+    }
+
+    /**
      * And the dialogs are wrapped, so the next failure inside one is a dialog
      * that says so rather than an empty portal.
      */

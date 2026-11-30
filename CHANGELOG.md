@@ -1,5 +1,43 @@
 # Karyalay Portal - Changelog
 
+## v19.26 - The Follow-Ups Nobody Carried Forward (2026-11-30)
+
+- Going back through the whole review ZIP rather than the latest letter in it. The **18 November
+  recheck** raised six issues of its own (N01–N06) and left three October defects part-done. The
+  24 November consolidated review did not carry any of them forward, so they sat open - and one of
+  them, N06, is the 405 redirect a user walked into on 28 November and we only fixed in v19.24.
+  These are the rest.
+- **Search vocabulary (B05).** The alias mechanism was never broken; the list was empty. Hindi
+  "अहमदाबाद" returned nothing because nobody had written it down. Settings → Search now starts with
+  **43 alias groups and 13 synonym groups** - prasangs, places, people and media words in Gujarati,
+  English transliteration and Devanagari. Groups already configured by hand are **widened, never
+  replaced**: "અમદાવાદ / Ahmedabad / Amdavad" gained "अहमदाबाद" rather than gaining a rival group.
+  This is deliberately not an AI feature: it is exact, free per search, and an administrator can
+  read and correct every line of it.
+- **"Showing 1–24 of 24tal files" (N04).** `:to` was being substituted before `:total`, so the
+  longer name was half-eaten. Laravel's own translator sorts by length for exactly this reason; the
+  frontend copy of it did not. Any string with one placeholder name a prefix of another was at risk.
+- **Disabled and Inactive read the same (N05).** The Disabled option in Access Requests was wired
+  to the Inactive label, so the selector offered "Active / Inactive / Inactive". There was no
+  `status.disabled` string at all; now there is, in both languages.
+- **The upload tray covered Apply and Publish (N03).** It is fixed to the bottom-right corner,
+  which is where the Describe drawer keeps its buttons, and collapsing it only made it smaller. It
+  now measures itself and the page keeps exactly that much room at the bottom.
+- **Old failed report runs printed raw SQL (B06).** New failures have been written as a safe
+  sentence with a reference since the first fix, but rows that failed *before* it still held the
+  raw exception - table names, column names - and the screen was printing them. They are replaced on
+  the way out; the stored text is untouched, because it is evidence.
+- **The header clipped on a phone (B09).** At 390×844 the search box collapsed to 58px and the
+  language, profile and logout controls sat outside the viewport. The header wraps now, and its
+  grid row grows with it.
+- **0-byte assets from before the upload guard (B01).** v19.00 stopped empty files being stored but
+  left the existing rows labelled active, where they fail every preview. They are marked failed, like
+  any other unreadable asset. Nothing is deleted - replace the file and the asset carries on.
+- **A stronger guard on the blank page.** Writing the tray fix I put its hooks below an early
+  return and blanked the portal - React error #310, the same white screen as v19.12 by a different
+  route, which `tsc` and the existing hook check both pass. There is now a check for that shape too,
+  and it was proved against a fixture before being trusted.
+
 ## v19.25 - Browse, the Bin, and Names (2026-11-30)
 
 - The rest of the 28 November list, on the owner's decisions.

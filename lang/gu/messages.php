@@ -283,6 +283,7 @@ return [
         'evidence_required' => 'સફળ UAT માટે ચલાવ્યાની નોંધ કે પુરાવાનો સંદર્ભ જરૂરી છે.',
     ],
     'report' => [
+        'run_failed_reference' => 'આ report બની શકી નથી. Administrator ને પૂછતી વખતે સંદર્ભ :reference જણાવજો.',
         'output_failed' => 'નિયત અહેવાલની ફાઇલ બની શકી નહીં.',
         'recipient_scope' => 'મેળવનાર પાસે હવે એ વિભાગનો વ્યાપ નથી.',
         'recipient_inactive' => 'મેળવનાર હવે ચાલુ નથી.',

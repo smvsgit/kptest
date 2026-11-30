@@ -36,7 +36,7 @@ class ScheduledReportController extends Controller
                 'id' => $run->id,
                 'status' => $run->status,
                 'row_count' => $run->row_count,
-                'error' => $run->error,
+                'error' => $this->safeError($run),
                 'started_at' => optional($run->started_at)->toIso8601String(),
                 'finished_at' => optional($run->finished_at)->toIso8601String(),
                 'download_url' => $run->status === 'completed' && $run->file_path ? route('scheduled-report-runs.download', $run) : null,
@@ -175,6 +175,35 @@ class ScheduledReportController extends Controller
             ]);
         }
         return $run;
+    }
+
+    /**
+     * What a failed run is allowed to say on screen.
+     *
+     * New failures have been written as a safe sentence with a reference since
+     * the fix for B06, but the rows that failed *before* that still hold the
+     * raw exception - SQL, table names, column names - and the screen was
+     * printing them. Reported again on 18 November 2026: "Old failed runs
+     * still display raw SQL/internal database details."
+     *
+     * The stored text is not altered: it is evidence, and an administrator can
+     * still read it in the database or the log. It simply does not go to a
+     * browser. Anything that looks like a query or a stack frame is replaced
+     * by the same sentence a new failure would produce.
+     */
+    private function safeError(ScheduledReportRun $run): ?string
+    {
+        $error = trim((string) $run->error);
+        if ($error === '' || $run->status !== 'failed') return $error ?: null;
+
+        $looksInternal = (bool) preg_match(
+            '/\b(select|insert|update|delete|from|where|join|sqlstate|pdo|exception|stack trace|#\d+\s|\\\\[A-Z]\w+\\\\)/i',
+            $error
+        );
+
+        return $looksInternal
+            ? __('messages.report.run_failed_reference', ['reference' => 'run-'.$run->id])
+            : $error;
     }
 
     private function rules(): array

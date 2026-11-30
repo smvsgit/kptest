@@ -829,3 +829,34 @@ a{color:inherit;text-decoration:none;}
   background:var(--bg-input);border:1px solid var(--border-color);color:var(--text-secondary)}
 .ai-tag-chip:hover{border-color:var(--color-primary);color:var(--color-primary)}
 .ai-tag-chip.on{background:rgba(42,157,143,.16);border-color:var(--color-primary);color:var(--color-primary);font-weight:600}
+
+/* ---- the upload tray reserves its own corner (recheck N03) ----
+   The tray is fixed to the bottom-right, which is where the Describe drawer
+   keeps Apply and Publish. It used to sit on top of them and swallow the
+   clicks; collapsing it only made it smaller. The tray now measures itself
+   into --tray-reserve and the page keeps that much room at the bottom, so a
+   drawer footer can always be scrolled clear of it. */
+:root.has-upload-tray .main-content{padding-bottom:calc(var(--tray-reserve,0px) + 26px);}
+:root.has-upload-tray .exp-inspector{margin-bottom:calc(var(--tray-reserve,0px) + 12px);}
+
+/* ---- the header fits a phone (October review B09) ----
+   At 390x844 the header clipped: the search box collapsed to 58px and the
+   language, profile and logout controls sat outside the viewport entirely.
+   It wraps onto a second line now and the search keeps a usable width. */
+@media(max-width:760px){
+  /* The header row has to grow with it, or the wrapped second line lands on
+     top of the page instead of pushing it down. */
+  .app-container{grid-template-rows:auto 1fr;}
+  .header{flex-wrap:wrap;padding:8px 12px;row-gap:8px;height:auto;min-height:0;}
+  .header-left{max-width:none;flex:1 1 100%;order:2;gap:10px;}
+  .header-right{flex:1 1 100%;order:1;gap:10px;justify-content:flex-end;flex-wrap:wrap;}
+  .header-left .search-wrapper{min-width:0;}
+  .header-left .search-input{min-width:0;font-size:13px;padding:9px 12px 9px 36px;}
+  .role-switcher-wrapper{padding-right:10px;}
+  .logout-btn span,.user-info{display:none;}
+  .logout-btn{padding:8px 10px;}
+}
+@media(max-width:430px){
+  .role-switcher-wrapper{flex:1 1 100%;padding-right:0;border-right:0;}
+  .header-right{gap:8px;}
+}
