@@ -1,5 +1,21 @@
 # Karyalay Portal - Changelog
 
+## v19.27 - The Word Lists, Readable (2026-11-30)
+
+- v19.26 filled Settings -> Search with 43 alias groups and 13 synonym groups. They were edited in
+  a **150px textarea**, one group per line, words separated by a pipe - fine for the three somebody
+  typed by hand, useless for fifty-six. You could not find a group, you could not see where one
+  ended, and a stray keystroke dropped a word silently when the text was parsed back on save.
+- **Each word is a chip now.** A group is a row; a word is removed on its own; a word is added by
+  typing and pressing Enter. Every group can be deleted, and a new one added, without touching a
+  pipe character.
+- **A search box over the list**, because the first thing anyone does with fifty-six groups is look
+  for one of them. Typing "મંદિર" narrows it to the group that holds મંદિર / Mandir / मंदिर.
+- The count is stated - "43 groups · 152 words" - and the limits the server enforces are shown
+  before they are hit rather than after: 50 groups, 10 words a group, 120 characters a word.
+- **Edit as text is still there**, behind a toggle, for pasting a block in or taking one out.
+  Nothing that used to be possible stopped being possible.
+
 ## v19.26 - The Follow-Ups Nobody Carried Forward (2026-11-30)
 
 - Going back through the whole review ZIP rather than the latest letter in it. The **18 November

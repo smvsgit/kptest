@@ -13,6 +13,7 @@ import MasterDataPanel from './MasterDataPanel';
 import MetadataFieldsPanel from './MetadataFieldsPanel';
 import McpAccessPanel from './McpAccessPanel';
 import DepartmentQuotaPanel from './DepartmentQuotaPanel';
+import SearchVocabularyEditor from './SearchVocabularyEditor';
 import { useT } from '../../i18n';
 import type { SettingsAccessLevel, SettingsAccessMap, SettingsSectionKey, SharedProps } from '../../types';
 Chart.register(ArcElement, Tooltip, Legend);
@@ -26,8 +27,6 @@ interface Props {
 function formatBytes(bytes:number){if(!bytes)return'0 B';const k=1024,s=['B','KB','MB','GB','TB'];const i=Math.floor(Math.log(Math.max(bytes,1))/Math.log(k));return`${(bytes/Math.pow(k,i)).toFixed(1)} ${s[i]}`}
 const Toggle=({checked,onChange}:{checked:boolean;onChange:(v:boolean)=>void})=><label className="toggle-switch"><input type="checkbox" checked={checked} onChange={e=>onChange(e.target.checked)}/><span className="toggle-track"/></label>;
 const Guide=({children}:{children:React.ReactNode})=><div className="admin-guide"><BookOpen size={14} style={{verticalAlign:-2,marginRight:6,color:'var(--color-primary)'}}/>{children}</div>;
-function parseGroups(value:string){return value.split('\n').map(l=>l.split('|').map(x=>x.trim()).filter(Boolean)).filter(g=>g.length>=2)}
-function groupsText(groups:string[][]){return(groups||[]).map(g=>g.join(' | ')).join('\n')}
 
 
 /**
@@ -99,7 +98,7 @@ export default function SettingsPanel(p:Props){
   }catch(e){setAiResult(e instanceof Error?e.message:'')}finally{setAiTesting(false)}};
  const [fontName,setFontName]=useState(''); const [fontWeight,setFontWeight]=useState('400'); const [fontStyle,setFontStyle]=useState('normal'); const [fontScripts,setFontScripts]=useState<string[]>(['latin']); const [fontFile,setFontFile]=useState<File|null>(null);
  const [search,setSearch]=useState<SearchSettings>({...p.searchSettings}); const [exactField,setExactField]=useState('');
- const [synonymText,setSynonymText]=useState(groupsText(p.searchSettings.synonym_groups)); const [aliasText,setAliasText]=useState(groupsText(p.searchSettings.alias_groups));
+ const [synonymGroups,setSynonymGroups]=useState<string[][]>(p.searchSettings.synonym_groups||[]); const [aliasGroups,setAliasGroups]=useState<string[][]>(p.searchSettings.alias_groups||[]);
  const [metadata,setMetadata]=useState<MetadataSettings>({...p.metadataSettings});
  const [masterType,setMasterType]=useState<MasterDataType>('event'); const [masterName,setMasterName]=useState(''); const [masterCode,setMasterCode]=useState(''); const [masterParent,setMasterParent]=useState(''); const [masterAliases,setMasterAliases]=useState('');
  const [notify,setNotify]=useState<NotificationChannelSettings>(JSON.parse(JSON.stringify(p.notificationSettings||{})));
@@ -135,7 +134,8 @@ export default function SettingsPanel(p:Props){
  const chartOptions={responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right' as const,labels:{color:'#94a3b8',font:{family:'Hind Vadodara',size:11}}}},cutout:'65%'};
  const saveFonts=()=>router.patch('/settings/appearance/fonts',fonts,{preserveState:true,onSuccess:()=>{applyLocal();p.onSuccess(t('settings.fonts_applied'));},onError:e=>p.onError(String(Object.values(e)[0]||t('settings.fonts_failed')))});
  const uploadFont=()=>{if(!fontFile||!fontName.trim())return p.onError(t('settings.font_file_required'));router.post('/settings/fonts/upload',{family_name:fontName.trim(),weight:Number(fontWeight),style:fontStyle,scripts:fontScripts,font:fontFile},{forceFormData:true,preserveScroll:true,onSuccess:()=>{p.onSuccess(t('settings.font_uploaded'));setFontFile(null);setFontName('')},onError:e=>p.onError(String(Object.values(e)[0]||t('settings.font_upload_failed')))})};
- const saveSearch=()=>{const payload={...search,synonym_groups:parseGroups(synonymText),alias_groups:parseGroups(aliasText),hybrid_semantic_enabled:false};router.patch('/settings/search',payload,{preserveScroll:true,onSuccess:()=>p.onSuccess(t('settings.search_saved')),onError:e=>p.onError(String(Object.values(e)[0]||t('settings.search_failed')))})};
+ const saveSearch=()=>{const clean=(gs:string[][])=>gs.map(g=>g.map(w=>w.trim()).filter(Boolean)).filter(g=>g.length>=2);
+  const payload={...search,synonym_groups:clean(synonymGroups),alias_groups:clean(aliasGroups),hybrid_semantic_enabled:false};router.patch('/settings/search',payload,{preserveScroll:true,onSuccess:()=>p.onSuccess(t('settings.search_saved')),onError:e=>p.onError(String(Object.values(e)[0]||t('settings.search_failed')))})};
  const addExact=()=>{const v=exactField.trim().replace(/[^A-Za-z0-9_]/g,'');if(v&&!search.exact_fields.includes(v))setSearch({...search,exact_fields:[...search.exact_fields,v]});setExactField('')};
  const saveUploadSettings=()=>{const allowed=Array.from(new Set(extensionText.split(/[,\s]+/).map(x=>x.trim().replace(/^\./,'').toLowerCase()).filter(Boolean)));router.patch('/settings/upload',{...uploadSettings,allowed_extensions:allowed},{preserveScroll:true,onSuccess:()=>{setUploadSettings({...uploadSettings,allowed_extensions:allowed});p.onSuccess(t('settings.upload_saved'));},onError:e=>p.onError(String(Object.values(e)[0]||t('settings.upload_failed')))})};
  const saveSecurityAuth=()=>router.patch('/settings/security-auth',securityAuth,{preserveScroll:true,onSuccess:()=>p.onSuccess(t('settings.security_saved')),onError:e=>p.onError(String(Object.values(e)[0]||t('settings.security_failed')))});
@@ -264,7 +264,12 @@ export default function SettingsPanel(p:Props){
     ['exact_fields_enabled','f_exact'],
    ].map(([key,slug])=><div className="setting-row" key={key}><div className="setting-copy"><div className="setting-title">{t(`settings.${slug}`)}</div><div className="setting-help">{t(`settings.${slug}_help`)}</div><div className="setting-example">{t('settings.example_label',{example:t(`settings.${slug}_example`)})}</div></div><Toggle checked={Boolean(search[key as keyof SearchSettings])} onChange={v=>setSearch({...search,[key]:v})}/></div>)}</div>
    <div className="settings-card"><h2 className="settings-card-title">{t('settings.exact_fields')}</h2><Guide>{t('settings.exact_fields_guide')}</Guide><div className="chip-list" style={{marginTop:10}}>{search.exact_fields.map(x=><span className="config-chip" key={x}>{x}<button onClick={()=>setSearch({...search,exact_fields:search.exact_fields.filter(v=>v!==x)})}><X size={12}/></button></span>)}</div><div style={{display:'flex',gap:8,marginTop:10}}><input className="form-input" value={exactField} placeholder={t('settings.field_name')} onChange={e=>setExactField(e.target.value)} onKeyDown={e=>e.key==='Enter'&&(e.preventDefault(),addExact())}/><button className="btn btn-secondary" onClick={addExact}><Plus size={14}/> {t('settings.add')}</button></div></div>
-   <div className="settings-grid"><div className="settings-card"><h2 className="settings-card-title">{t('settings.synonym_groups')}</h2><Guide>{t('settings.synonym_guide')}</Guide><textarea className="form-input" style={{minHeight:150,marginTop:10}} value={synonymText} onChange={e=>setSynonymText(e.target.value)}/></div><div className="settings-card"><h2 className="settings-card-title">{t('settings.alias_groups')}</h2><Guide>{t('settings.alias_guide')}</Guide><textarea className="form-input" style={{minHeight:150,marginTop:10}} value={aliasText} onChange={e=>setAliasText(e.target.value)}/></div></div>
+   <div className="settings-grid">
+    <SearchVocabularyEditor title={t('settings.synonym_groups')} guide={t('settings.synonym_guide')}
+     example="SMVS" value={synonymGroups} onChange={setSynonymGroups}/>
+    <SearchVocabularyEditor title={t('settings.alias_groups')} guide={t('settings.alias_guide')}
+     example="અમદાવાદ" value={aliasGroups} onChange={setAliasGroups}/>
+   </div>
    <div className="settings-card"><h2 className="settings-card-title">{t('settings.semantic_title')}</h2><div className="admin-guide" style={{opacity:.8}}><b>{t('settings.semantic_deferred')}</b> {t('settings.semantic_help')}</div></div>
    <div style={{display:'flex',gap:10}}><button className="btn btn-primary" onClick={saveSearch}>{t('settings.save_search')}</button><button className="btn btn-secondary" onClick={()=>router.post('/settings/search/sync',{}, {preserveScroll:true,onSuccess:()=>p.onSuccess(t('settings.sync_requested'))})}>{t('settings.sync_meili')}</button></div>
   </div>}
