@@ -261,6 +261,43 @@ class RecheckFollowUpTest extends TestCase
         $this->assertSame([], SystemSetting::valueFor('search.settings', []));
     }
 
+    /**
+     * And the list has to be readable where it is edited. Fifty-six groups in
+     * a 150px textarea, one pipe-separated line each, is not something anyone
+     * can proof-read - and a stray keystroke drops a word silently when the
+     * text is parsed back. Each word is a chip now, with a search box over it.
+     */
+    public function test_the_vocabulary_is_edited_as_groups_and_not_as_raw_text(): void
+    {
+        $panel = (string) file_get_contents(base_path('resources/js/Components/panels/SettingsPanel.tsx'));
+
+        $this->assertStringContainsString('SearchVocabularyEditor', $panel);
+        $this->assertStringNotContainsString('value={synonymText}', $panel,
+            'The groups must not go back to being a block of text to re-parse.');
+        $this->assertFileExists(base_path('resources/js/Components/panels/SearchVocabularyEditor.tsx'));
+    }
+
+    /** Saving the whole list must bring the whole list back. */
+    public function test_saving_the_vocabulary_loses_nothing(): void
+    {
+        SystemSetting::put('search.settings', ['synonyms' => true, 'aliases' => true]);
+        $this->runVocabularyMigration();
+        $before = SystemSetting::valueFor('search.settings', []);
+
+        $this->actingAs($this->user())->patch('/settings/search', array_replace($before, [
+            'enabled' => true, 'mode' => 'meilisearch', 'fuzzy' => true,
+            'search_as_you_type' => true, 'search_ui_enabled' => true, 'best_match_sort' => true,
+            'department_filter' => true, 'engine_pipeline_enabled' => true,
+            'synonyms' => true, 'aliases' => true, 'transliteration' => true, 'filters' => true,
+            'exact_fields_enabled' => false, 'exact_fields' => [],
+        ]))->assertRedirect();
+
+        $after = SystemSetting::valueFor('search.settings', []);
+        $this->assertCount(count($before['alias_groups']), $after['alias_groups']);
+        $this->assertCount(count($before['synonym_groups']), $after['synonym_groups']);
+        $this->assertContains('अहमदाबाद', array_merge(...$after['alias_groups']));
+    }
+
     private function runVocabularyMigration(): void
     {
         $path = base_path('database/migrations/2026_11_30_000200_seed_satsang_search_vocabulary.php');
