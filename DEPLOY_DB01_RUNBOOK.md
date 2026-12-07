@@ -235,6 +235,10 @@ Both lines must show `33 33`.
 Create the resource from the new repository, Docker Compose build, compose file
 **`docker-compose.db01.yml`**.
 
+**`.env.db01.example`** in the repository is the annotated companion to this table — it says the
+same thing in the file format Coolify accepts, and it carries no values. (`.env.coolify.example`
+is the *other* deployment, the one with a local MariaDB container. Do not use it here.)
+
 | Variable | Value | Secret |
 |---|---|---|
 | `DB_CONNECTION` | `pgsql` | no |
