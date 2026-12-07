@@ -1,5 +1,57 @@
 # Karyalay Portal - Changelog
 
+## v20.00 - The Move to DB01 (2026-12-07)
+
+- The portal has always shipped with its own MariaDB container. SMVS production does not work that
+  way: **DB01** runs PostgreSQL 16 and 18 and has no MariaDB listener at all. This release is the
+  work of making the portal run there, measured against the **SMVS New Project Deployment Standard
+  v4** rather than against a guess.
+- **It turned out the portal never actually required MariaDB.** It required it because the
+  repository shipped a MariaDB container and two pieces of code were written in MySQL dialect. Both
+  are portable now, and the full suite passes on PostgreSQL 18.6, on MariaDB 11.8.9 and on SQLite -
+  459 tests on each. The MariaDB run matters as much as the others: it is the proof that the
+  deployment running today does not break.
+- **Department Admin and Department Operator could not have existed on PostgreSQL.** `users.role`
+  was an ENUM of the four v01.00 roles. The migration that replaced it with a plain string said so
+  in its own comment - "role validation moves to the application layer". On MariaDB that drops the
+  enumeration. On PostgreSQL an ENUM is a column *and* a CHECK constraint, and `->change()` left
+  `users_role_check` behind, still naming only `super-admin / admin / uploader / viewer`. Assigning
+  either of the two roles that same migration creates failed outright. In a baseline run it was 219
+  errors; in production it would have been the first Department Admin somebody tried to create.
+- **A verified backup could not have been restored.** `audit_logs` is append-only in the database,
+  not only in the model. Restoring clears every table before writing the archive back - including
+  that one - and the trigger refused it. It had passed until now only because a restore had never
+  been run against an engine that has the trigger. The two operations allowed to remove audit rows,
+  retention pruning and a Super Admin restoring a verified backup, now go through **one** place that
+  knows how each engine carries that permission.
+- Both of those were invisible on MariaDB and invisible on the SQLite test database. They appeared
+  the moment the portal was pointed at a PostgreSQL cluster matching DB01 - which is the argument
+  for running the suite against the engine you will actually deploy on, and not only the one that
+  is convenient.
+- **`FIELD()` is gone.** It ordered search results by relevance and exists only in MySQL and
+  MariaDB. Replaced with a portable `CASE` ladder that maps each id to its rank, with ids cast to
+  integers rather than interpolated.
+- **Thumbnails were user media living in a Docker named volume**, which the standard blocks. They
+  are now bound to `/srv/media/projects/karyalayportal/thumbnails`, beside the uploads bind, on all
+  three services. Cache, sessions and chunk uploads deliberately stay where they are: the standard
+  is equally clear that they should not be pushed onto the NAS.
+- **`docker-compose.db01.yml`** is new - the production deployment copy, with no local database
+  service, no host ports and no database details defaulted to a guess. `docker-compose.yml` is
+  deliberately kept exactly as it was, because it still correctly describes the stack that is
+  running today and is the rollback path.
+- The image now builds **`pdo_pgsql`** alongside `pdo_mysql`. Without the driver the container could
+  not have reached DB01 whatever the environment variables said.
+- Verified by running rather than by reading: the production image was built, booted against
+  PostgreSQL 18.6 with its real entrypoint in production mode, reported healthy, served `/up` and
+  `/login`, and both defects above were proved fixed inside that running container.
+- **`DEPLOY_DB01.md`** is the deployment report the standard requires before any deployment, and
+  **`DEPLOY_DB01_RUNBOOK.md`** is the host sequence - every command, in order, from proving the NAS
+  mount through to post-deploy acceptance. `.env.db01.example` accompanies the production compose;
+  `.env.coolify.example` stays with the MariaDB one and now says which is which.
+- Nothing in this release changes a single screen. **One thing it deliberately does not do** is
+  carry the existing MariaDB data across. The standard is explicit that existing application
+  databases are not migrated automatically; that is separate, planned work.
+
 ## v19.27 - The Word Lists, Readable (2026-11-30)
 
 - v19.26 filled Settings -> Search with 43 alias groups and 13 synonym groups. They were edited in
