@@ -8,6 +8,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
+use App\Support\AuditAppendOnly;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -268,7 +269,16 @@ class BackupService
         DB::beginTransaction();
         try{
             $this->setForeignKeys(false,$driver);
-            foreach(array_reverse(array_keys($tables)) as $table){ if(!in_array($table,$this->allBackupTables(),true))continue; DB::table($table)->delete(); }
+            // Clearing the restore target includes audit_logs, which the
+            // append-only triggers refuse like any other delete. A verified
+            // restore by a Super Admin is the second operation permitted to
+            // pass that guard; without this the restore fails the moment a
+            // single audit row exists on the target.
+            foreach(array_reverse(array_keys($tables)) as $table){
+                if(!in_array($table,$this->allBackupTables(),true))continue;
+                if(in_array($table,self::AUDIT_TABLES,true)){ AuditAppendOnly::withBypass(fn()=>DB::table($table)->delete()); continue; }
+                DB::table($table)->delete();
+            }
             $inserted=[];
             foreach($this->allBackupTables() as $table){ if(!array_key_exists($table,$tables))continue; $rows=(array)$tables[$table]; foreach(array_chunk($rows,200) as $chunk)if($chunk)DB::table($table)->insert($chunk); $inserted[$table]=count($rows); }
             $counts=[];foreach($inserted as $table=>$expected){$actual=DB::table($table)->count();$counts[$table]=['expected'=>$expected,'actual'=>$actual,'match'=>$actual===$expected];}

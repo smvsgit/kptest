@@ -1,0 +1,215 @@
+# Karyalay Portal (SMVS Storage) — PRODUCTION compose for Coolify, DB01-backed
+#
+# This is the deployment copy the SMVS New Project Deployment Standard v4 asks
+# for (§7.8.5). docker-compose.yml is kept unchanged as the local/development
+# shape; this file is what production runs.
+#
+# Difference from docker-compose.yml, and only this:
+#   - No local relational database service. The standard blocks running one in
+#     production once DB01 has been selected, and blocks a production package
+#     that would still start one.
+#   - No db-data volume. Live database files belong on DB01 under /srv/dbdata
+#     and never in a container volume or on /srv/media.
+#   - No depends_on: db. Nothing may depend on a service that is not here.
+#   - DB_CONNECTION / DB_HOST / DB_PORT come from Coolify so the engine and the
+#     cluster are a deployment decision, not a code change.
+#
+# DB01 baseline at the time of writing:
+#   PostgreSQL 16.15 -> 192.168.40.10:5432
+#   PostgreSQL 18.6  -> 192.168.40.10:5433
+#   MariaDB/MySQL    -> NOT INSTALLED. See DEPLOY_DB01.md before deploying.
+#
+# Storage policy:
+#   - User media: /srv/media/projects/karyalayportal/{uploads,thumbnails}
+#     bind mounts, QNAP NFS-backed.
+#   - Framework state, cache, sessions, chunk uploads: app-storage named
+#     volume. Runtime state, deliberately not moved to the NAS.
+#   - No host HTTP port is published; Coolify/Traefik is the only ingress.
+#   - No secret value appears in this file. Every one is a Coolify variable.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_NAME: "${APP_NAME:-Karyalay Portal}"
+      APP_ENV: production
+      APP_DEBUG: "false"
+      # Optional. If blank/unset, entrypoint generates it once into app-storage.
+      APP_KEY: "${APP_KEY:-}"
+      APP_URL: "${APP_URL:-https://karyalay-portal.divyajivan.com}"
+
+      # New Coolify resources can assign Traefik a different Docker IP.
+      # Because this app exposes no host port, trust the ingress proxy dynamically.
+      # Override with a comma-separated IP/CIDR list only if you intentionally need it.
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-*}"
+
+      # Production is HTTPS-only through Traefik.
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+      SESSION_SAME_SITE: "${SESSION_SAME_SITE:-lax}"
+
+      # Fresh-install Super Admin. No credentials are committed to Git.
+      SUPER_ADMIN_NAME: "${SUPER_ADMIN_NAME:-Super Admin}"
+      SUPER_ADMIN_EMAIL: "${SUPER_ADMIN_EMAIL:?}"
+      # Coolify auto-generates this 64-character secret and keeps it stable for this resource.
+      SUPER_ADMIN_PASSWORD: "${SERVICE_PASSWORD_64_SUPERADMIN}"
+      SUPER_ADMIN_PHONE: "${SUPER_ADMIN_PHONE:-}"
+
+      TZ: "${TZ:-Asia/Kolkata}"
+      LOG_CHANNEL: stack
+      LOG_LEVEL: warning
+
+      # DB01. Set DB_CONNECTION to pgsql and DB_PORT to 5432 (PostgreSQL 16)
+      # or 5433 (PostgreSQL 18) once the project database exists there.
+      DB_CONNECTION: "${DB_CONNECTION:?set pgsql or mysql in Coolify}"
+      DB_HOST: "${DB_HOST:?set the DB01 address, e.g. 192.168.40.10}"
+      DB_PORT: "${DB_PORT:?set 5432 for PostgreSQL 16 or 5433 for PostgreSQL 18}"
+      DB_DATABASE: "${DB_DATABASE:-karyalay}"
+      DB_USERNAME: "${DB_USERNAME:-karyalay}"
+      # The DB01 application role's password. Created on DB01 and entered as a
+      # protected Coolify variable; never generated here and never committed.
+      DB_PASSWORD: "${DB_PASSWORD:?enter the DB01 application role password in Coolify}"
+
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: database
+      MEILISEARCH_HOST: http://meilisearch:7700
+      MEILISEARCH_KEY: "${MEILISEARCH_KEY:-${SERVICE_PASSWORD_64_MEILI}}"
+      MEILISEARCH_INDEX: "${MEILISEARCH_INDEX:-karyalay_media_files}"
+      FILESYSTEM_DISK: media
+      MEDIA_UPLOAD_HOST_PATH: "/srv/media/projects/karyalayportal/uploads"
+      MEDIA_UPLOAD_CONTAINER_PATH: "/var/www/html/storage/app/media/uploads"
+      MEDIA_THUMBNAIL_HOST_PATH: "/srv/media/projects/karyalayportal/thumbnails"
+      MEDIA_THUMBNAIL_CONTAINER_PATH: "/var/www/html/storage/app/media/thumbnails"
+    expose:
+      - "80"
+    volumes:
+      - app-storage:/var/www/html/storage
+      - /srv/media/projects/karyalayportal/uploads:/var/www/html/storage/app/media/uploads
+      - /srv/media/projects/karyalayportal/thumbnails:/var/www/html/storage/app/media/thumbnails
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://127.0.0.1/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      meilisearch:
+        condition: service_started
+
+  meilisearch:
+    exclude_from_hc: true
+    image: getmeili/meilisearch:v1.53.1
+    restart: unless-stopped
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: "${MEILISEARCH_KEY:-${SERVICE_PASSWORD_64_MEILI}}"
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili-data:/meili_data
+
+  worker:
+    exclude_from_hc: true
+    healthcheck:
+      disable: true
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "-lc"]
+    command:
+      - |
+        if [ -z "$${APP_KEY:-}" ]; then
+          until [ -s /var/www/html/storage/app/.runtime-app-key ]; do sleep 2; done
+          export APP_KEY="$$(cat /var/www/html/storage/app/.runtime-app-key)"
+        fi
+        exec php artisan queue:work --sleep=2 --tries=3 --timeout=900
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: "${APP_KEY:-}"
+      APP_URL: "${APP_URL:-https://karyalay-portal.divyajivan.com}"
+      TZ: "${TZ:-Asia/Kolkata}"
+      # DB01. Set DB_CONNECTION to pgsql and DB_PORT to 5432 (PostgreSQL 16)
+      # or 5433 (PostgreSQL 18) once the project database exists there.
+      DB_CONNECTION: "${DB_CONNECTION:?set pgsql or mysql in Coolify}"
+      DB_HOST: "${DB_HOST:?set the DB01 address, e.g. 192.168.40.10}"
+      DB_PORT: "${DB_PORT:?set 5432 for PostgreSQL 16 or 5433 for PostgreSQL 18}"
+      DB_DATABASE: "${DB_DATABASE:-karyalay}"
+      DB_USERNAME: "${DB_USERNAME:-karyalay}"
+      DB_PASSWORD: "${DB_PASSWORD:?enter the DB01 application role password in Coolify}"
+      QUEUE_CONNECTION: database
+      FILESYSTEM_DISK: media
+      MEDIA_UPLOAD_HOST_PATH: "/srv/media/projects/karyalayportal/uploads"
+      MEDIA_UPLOAD_CONTAINER_PATH: "/var/www/html/storage/app/media/uploads"
+      MEDIA_THUMBNAIL_HOST_PATH: "/srv/media/projects/karyalayportal/thumbnails"
+      MEDIA_THUMBNAIL_CONTAINER_PATH: "/var/www/html/storage/app/media/thumbnails"
+      MEILISEARCH_HOST: http://meilisearch:7700
+      MEILISEARCH_KEY: "${MEILISEARCH_KEY:-${SERVICE_PASSWORD_64_MEILI}}"
+      MEILISEARCH_INDEX: "${MEILISEARCH_INDEX:-karyalay_media_files}"
+    volumes:
+      - app-storage:/var/www/html/storage
+      - /srv/media/projects/karyalayportal/uploads:/var/www/html/storage/app/media/uploads
+      - /srv/media/projects/karyalayportal/thumbnails:/var/www/html/storage/app/media/thumbnails
+    depends_on:
+      app:
+        condition: service_healthy
+      meilisearch:
+        condition: service_started
+
+
+  scheduler:
+    exclude_from_hc: true
+    healthcheck:
+      disable: true
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "-lc"]
+    command:
+      - |
+        if [ -z "$${APP_KEY:-}" ]; then
+          until [ -s /var/www/html/storage/app/.runtime-app-key ]; do sleep 2; done
+          export APP_KEY="$$(cat /var/www/html/storage/app/.runtime-app-key)"
+        fi
+        exec php artisan schedule:work
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: "${APP_KEY:-}"
+      APP_URL: "${APP_URL:-https://karyalay-portal.divyajivan.com}"
+      TZ: "${TZ:-Asia/Kolkata}"
+      # DB01. Set DB_CONNECTION to pgsql and DB_PORT to 5432 (PostgreSQL 16)
+      # or 5433 (PostgreSQL 18) once the project database exists there.
+      DB_CONNECTION: "${DB_CONNECTION:?set pgsql or mysql in Coolify}"
+      DB_HOST: "${DB_HOST:?set the DB01 address, e.g. 192.168.40.10}"
+      DB_PORT: "${DB_PORT:?set 5432 for PostgreSQL 16 or 5433 for PostgreSQL 18}"
+      DB_DATABASE: "${DB_DATABASE:-karyalay}"
+      DB_USERNAME: "${DB_USERNAME:-karyalay}"
+      DB_PASSWORD: "${DB_PASSWORD:?enter the DB01 application role password in Coolify}"
+      QUEUE_CONNECTION: database
+      FILESYSTEM_DISK: media
+      MEDIA_UPLOAD_HOST_PATH: "/srv/media/projects/karyalayportal/uploads"
+      MEDIA_UPLOAD_CONTAINER_PATH: "/var/www/html/storage/app/media/uploads"
+      MEDIA_THUMBNAIL_HOST_PATH: "/srv/media/projects/karyalayportal/thumbnails"
+      MEDIA_THUMBNAIL_CONTAINER_PATH: "/var/www/html/storage/app/media/thumbnails"
+      MEILISEARCH_HOST: http://meilisearch:7700
+      MEILISEARCH_KEY: "${MEILISEARCH_KEY:-${SERVICE_PASSWORD_64_MEILI}}"
+      MEILISEARCH_INDEX: "${MEILISEARCH_INDEX:-karyalay_media_files}"
+    volumes:
+      - app-storage:/var/www/html/storage
+      - /srv/media/projects/karyalayportal/uploads:/var/www/html/storage/app/media/uploads
+      - /srv/media/projects/karyalayportal/thumbnails:/var/www/html/storage/app/media/thumbnails
+    depends_on:
+      app:
+        condition: service_healthy
+
+
+
+
+volumes:
+  app-storage:
+  meili-data:

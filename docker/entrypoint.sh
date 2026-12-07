@@ -55,8 +55,11 @@ chown www-data:www-data storage storage/app storage/app/public storage/app/media
 rm -rf public/storage
 php artisan storage:link --force || php artisan storage:link || true
 
-# New Coolify resource + new db-data volume => empty MariaDB => full migration set.
-# Existing resource/redeploy => only pending migrations. No destructive reset is used.
+# Empty database (a new Coolify resource, or a freshly provisioned DB01
+# database) => the full migration set. Existing database => only what is
+# pending. No destructive reset is used, on any engine.
+# This loop is engine-agnostic on purpose: it waits for whatever DB_CONNECTION
+# names to answer, so it serves a local MariaDB and DB01 PostgreSQL alike.
 echo "Waiting for database and applying pending migrations..."
 tries=0
 until php artisan migrate --force; do

@@ -133,9 +133,18 @@ class ReadinessService
         }catch(\Throwable $e){$push('migrations','Database migrations','fail',true,'Migration state could not be verified: '.mb_substr($e->getMessage(),0,400));}
 
         try{
+            // The write probe stays on uploads alone, deliberately. Readiness
+            // is evaluated on dashboard loads, so every extra probe is another
+            // write and delete on the NFS mount on a hot path - and the two
+            // binds are siblings on the same mount: if one is writable the
+            // other is. The thumbnail bind is still reported, because the
+            // deployment standard's acceptance table asks for the mount source
+            // of every media path, and §8 asks for the RW test to be done in
+            // the container at deploy time rather than inferred from here.
             $probe='uploads/.readiness/probe-'.Str::uuid().'.txt';$disk=Storage::disk('media');$ok=$disk->put($probe,'karyalay-readiness')&&$disk->exists($probe);$disk->delete($probe);
             $host=(string)config('filesystems.media_upload_host_path','/srv/media/projects/karyalayportal/uploads');$container=(string)config('filesystems.media_upload_container_path',storage_path('app/media/uploads'));
-            $push('media_storage','Persistent upload storage writable',$ok?'pass':'fail',true,$ok?"Write/read/delete probe passed on uploads bind: {$host} -> {$container}.":'Persistent uploads bind write probe failed.',['host_path'=>$host,'container_path'=>$container,'probe_relative_path'=>$probe]);
+            $thumbHost=(string)config('filesystems.media_thumbnail_host_path','/srv/media/projects/karyalayportal/thumbnails');$thumbContainer=(string)config('filesystems.media_thumbnail_container_path',storage_path('app/media/thumbnails'));
+            $push('media_storage','Persistent upload storage writable',$ok?'pass':'fail',true,$ok?"Write/read/delete probe passed on uploads bind: {$host} -> {$container}. Thumbnail bind: {$thumbHost} -> {$thumbContainer}.":'Persistent uploads bind write probe failed.',['host_path'=>$host,'container_path'=>$container,'thumbnail_host_path'=>$thumbHost,'thumbnail_container_path'=>$thumbContainer,'probe_relative_path'=>$probe]);
         }catch(\Throwable $e){$push('media_storage','Persistent upload storage writable','fail',true,'Media storage probe failed: '.mb_substr($e->getMessage(),0,400));}
 
         try{

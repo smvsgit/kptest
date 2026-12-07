@@ -119,13 +119,10 @@ class DashboardController extends Controller
 
             if ($ids) {
                 $query->whereIn('media_files.id', $ids);
-                $safeIds = implode(',', array_map('intval', $ids));
                 if (($searchSettings['mode'] ?? 'meilisearch') === 'hybrid') {
-                    $query->orderByRaw('CASE WHEN LOWER(name)=LOWER(?) THEN 0 WHEN LOWER(name) LIKE LOWER(?) THEN 1 ELSE 2 END', [$search, $search.'%'])
-                        ->orderByRaw("FIELD(media_files.id, {$safeIds})");
-                } else {
-                    $query->orderByRaw("FIELD(media_files.id, {$safeIds})");
+                    $query->orderByRaw('CASE WHEN LOWER(name)=LOWER(?) THEN 0 WHEN LOWER(name) LIKE LOWER(?) THEN 1 ELSE 2 END', [$search, $search.'%']);
                 }
+                $query->orderByRaw($this->relevanceOrder($ids));
             } else {
                 // Database fallback. It applies the administrator's configured
                 // synonyms, aliases and typo tolerance itself, so an engine
@@ -346,6 +343,30 @@ class DashboardController extends Controller
                 ];
             }),
         ]);
+    }
+
+    /**
+     * Keep the search engine's own order once the rows come back from the
+     * database.
+     *
+     * This was MySQL's own ordering function, which PostgreSQL has no
+     * equivalent of under that name.
+     * The SMVS DB01 baseline is PostgreSQL, where that function does not
+     * exist, so the one line standing between this portal and the production
+     * database server was a sort order. A CASE ladder says the same thing in
+     * every engine the portal supports, and the ids are cast to int on the way
+     * in, so nothing from the engine reaches SQL unescaped.
+     *
+     * @param array<int,int|string> $ids in the order the engine ranked them
+     */
+    private function relevanceOrder(array $ids): string
+    {
+        $cases = '';
+        foreach (array_values($ids) as $position => $id) {
+            $cases .= ' WHEN '.(int) $id.' THEN '.$position;
+        }
+
+        return 'CASE media_files.id'.$cases.' ELSE '.count($ids).' END';
     }
 
     private function publicNotificationSettings(): array

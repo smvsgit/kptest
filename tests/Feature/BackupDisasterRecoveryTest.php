@@ -50,7 +50,10 @@ class BackupDisasterRecoveryTest extends TestCase
 
         // Simulate a fresh migrated target: business/user/audit rows are empty;
         // migration defaults may remain and will be safely replaced by the restore.
-        DB::table('audit_logs')->delete();
+        // audit_logs is append-only in the database on MariaDB and PostgreSQL
+        // alike, so emptying it is a privileged act even here - the same one
+        // the restore itself performs.
+        \App\Support\AuditAppendOnly::withBypass(fn () => DB::table('audit_logs')->delete());
         DB::table('users')->delete();
         $result=app(BackupService::class)->restoreFileToFreshDatabase($run->storage_path);
         $this->assertSame('passed',$result['status']);

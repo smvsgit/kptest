@@ -8,9 +8,16 @@
 #   - Coolify auto-generates independent 64-character Super Admin / DB / DB-root passwords.
 #
 # Storage policy:
-#   - DB data: named Docker volume on Docker data-root.
-#   - Laravel framework state: named Docker volume.
-#   - Large user media: /srv/media/projects/karyalayportal/uploads bind mount.
+#   - DB data: named Docker volume on Docker data-root (LOCAL/dev compose only;
+#     the production copy is docker-compose.db01.yml and uses DB01).
+#   - Laravel framework state, cache, sessions, chunk uploads: named Docker
+#     volume. These are runtime state, not user media, and the SMVS standard
+#     says not to move cache/temp/session data to the NAS merely to use it.
+#   - User media: /srv/media/projects/karyalayportal/uploads  (originals)
+#                 /srv/media/projects/karyalayportal/thumbnails (derived)
+#     Both are QNAP NFS-backed binds. A thumbnail is generated from a user's
+#     file and is regenerated only by a queued job, so leaving it in a named
+#     volume put user-visible media in container-managed storage.
 #   - No host HTTP port is published; Coolify/Traefik is the only public ingress.
 
 services:
@@ -64,11 +71,14 @@ services:
       FILESYSTEM_DISK: media
       MEDIA_UPLOAD_HOST_PATH: "/srv/media/projects/karyalayportal/uploads"
       MEDIA_UPLOAD_CONTAINER_PATH: "/var/www/html/storage/app/media/uploads"
+      MEDIA_THUMBNAIL_HOST_PATH: "/srv/media/projects/karyalayportal/thumbnails"
+      MEDIA_THUMBNAIL_CONTAINER_PATH: "/var/www/html/storage/app/media/thumbnails"
     expose:
       - "80"
     volumes:
       - app-storage:/var/www/html/storage
       - /srv/media/projects/karyalayportal/uploads:/var/www/html/storage/app/media/uploads
+      - /srv/media/projects/karyalayportal/thumbnails:/var/www/html/storage/app/media/thumbnails
     healthcheck:
       test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://127.0.0.1/up"]
       interval: 30s
@@ -124,12 +134,15 @@ services:
       FILESYSTEM_DISK: media
       MEDIA_UPLOAD_HOST_PATH: "/srv/media/projects/karyalayportal/uploads"
       MEDIA_UPLOAD_CONTAINER_PATH: "/var/www/html/storage/app/media/uploads"
+      MEDIA_THUMBNAIL_HOST_PATH: "/srv/media/projects/karyalayportal/thumbnails"
+      MEDIA_THUMBNAIL_CONTAINER_PATH: "/var/www/html/storage/app/media/thumbnails"
       MEILISEARCH_HOST: http://meilisearch:7700
       MEILISEARCH_KEY: "${MEILISEARCH_KEY:-${SERVICE_PASSWORD_64_MEILI}}"
       MEILISEARCH_INDEX: "${MEILISEARCH_INDEX:-karyalay_media_files}"
     volumes:
       - app-storage:/var/www/html/storage
       - /srv/media/projects/karyalayportal/uploads:/var/www/html/storage/app/media/uploads
+      - /srv/media/projects/karyalayportal/thumbnails:/var/www/html/storage/app/media/thumbnails
     depends_on:
       app:
         condition: service_healthy
@@ -169,12 +182,15 @@ services:
       FILESYSTEM_DISK: media
       MEDIA_UPLOAD_HOST_PATH: "/srv/media/projects/karyalayportal/uploads"
       MEDIA_UPLOAD_CONTAINER_PATH: "/var/www/html/storage/app/media/uploads"
+      MEDIA_THUMBNAIL_HOST_PATH: "/srv/media/projects/karyalayportal/thumbnails"
+      MEDIA_THUMBNAIL_CONTAINER_PATH: "/var/www/html/storage/app/media/thumbnails"
       MEILISEARCH_HOST: http://meilisearch:7700
       MEILISEARCH_KEY: "${MEILISEARCH_KEY:-${SERVICE_PASSWORD_64_MEILI}}"
       MEILISEARCH_INDEX: "${MEILISEARCH_INDEX:-karyalay_media_files}"
     volumes:
       - app-storage:/var/www/html/storage
       - /srv/media/projects/karyalayportal/uploads:/var/www/html/storage/app/media/uploads
+      - /srv/media/projects/karyalayportal/thumbnails:/var/www/html/storage/app/media/thumbnails
     depends_on:
       app:
         condition: service_healthy

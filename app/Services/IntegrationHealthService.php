@@ -119,8 +119,10 @@ class IntegrationHealthService
             'persistent_upload_bind' => true,
             'host_upload_path' => (string) config('filesystems.media_upload_host_path', '/srv/media/projects/karyalayportal/uploads'),
             'container_upload_path' => $containerPath,
+            'host_thumbnail_path' => (string) config('filesystems.media_thumbnail_host_path', '/srv/media/projects/karyalayportal/thumbnails'),
+            'container_thumbnail_path' => (string) config('filesystems.media_thumbnail_container_path', storage_path('app/media/thumbnails')),
             'health_probe_path' => Storage::disk('media')->path('uploads'),
-            'mount_note' => 'Uploaded source bytes use the nested /uploads bind mount; parent /storage remains the app-storage named volume.',
+            'mount_note' => 'Uploaded source bytes and generated thumbnails each use their own nested bind mount; the parent /storage remains the app-storage named volume for framework state.',
         ];
     }
 

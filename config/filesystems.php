@@ -21,6 +21,13 @@ return [
     'media_upload_host_path' => env('MEDIA_UPLOAD_HOST_PATH', '/srv/media/projects/karyalayportal/uploads'),
     'media_upload_container_path' => env('MEDIA_UPLOAD_CONTAINER_PATH', storage_path('app/media/uploads')),
 
+    // Thumbnails are generated from a user's file and shown in place of it, so
+    // they are user media too and belong on the same NAS-backed storage. They
+    // used to sit inside the app-storage named volume, which the SMVS
+    // deployment standard blocks for user-generated files.
+    'media_thumbnail_host_path' => env('MEDIA_THUMBNAIL_HOST_PATH', '/srv/media/projects/karyalayportal/thumbnails'),
+    'media_thumbnail_container_path' => env('MEDIA_THUMBNAIL_CONTAINER_PATH', storage_path('app/media/thumbnails')),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks

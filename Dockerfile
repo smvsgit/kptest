@@ -34,12 +34,19 @@ RUN composer install \
 # ---------- Stage 3: Production image (PHP 8.4 + Apache) ----------
 FROM php:8.4-apache
 
-# System deps + PHP extensions required by Laravel
+# System deps + PHP extensions required by Laravel.
+#
+# Both database drivers are built in. The SMVS DB01 baseline is PostgreSQL
+# (16 on 5432, 18 on 5433) and an image without pdo_pgsql cannot reach it at
+# all, whatever the environment variables say; pdo_mysql stays so the same
+# image still runs against MariaDB wherever that is still the chosen engine.
+# The clients are here for the same reason - a connectivity test from the
+# application host needs one. (SMVS New Project Deployment Standard v4, §7.)
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libzip-dev libpng-dev libjpeg-dev libwebp-dev libfreetype6-dev libicu-dev ffmpeg \
-        unzip curl default-mysql-client tzdata \
+        libpq-dev unzip curl default-mysql-client postgresql-client tzdata \
     && docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype \
-    && docker-php-ext-install -j"$(nproc)" pdo_mysql bcmath zip exif gd intl opcache \
+    && docker-php-ext-install -j"$(nproc)" pdo_mysql pdo_pgsql bcmath zip exif gd intl opcache \
     && a2enmod rewrite headers \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
