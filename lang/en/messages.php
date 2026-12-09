@@ -428,4 +428,12 @@ return [
         'one_recipient' => 'Share with one person or one group, not both.',
         'not_yours' => 'Only someone who holds this asset can share it.',
     ],
+
+    'scope' => [
+        'approved' => 'Folder approved. Index it to make its contents findable.',
+        'updated' => 'Scope updated.',
+        'removed' => 'Approval withdrawn. Everything it indexed has been removed.',
+        'wrong_type' => 'Only a Google Drive or NAS connection can have an approved folder.',
+        'connection_off' => 'This connection is switched off.',
+    ],
 ];

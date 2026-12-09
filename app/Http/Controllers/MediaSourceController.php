@@ -51,7 +51,57 @@ class MediaSourceController extends Controller {
  public function update(Request $request,MediaFile $mediaFile,MediaSource $source,MediaAccessService $access,AuditService $audit){$this->belongs($mediaFile,$source);abort_unless($access->canManageLifecycle($mediaFile,$request->user()),403);$d=$this->validateSource($request);$this->validateConnection($d);if($request->boolean('is_primary'))$mediaFile->sources()->whereKeyNot($source->id)->update(['is_primary'=>false]);$before=$source->only(['type','label','locator','external_id','status','integration_connection_id']);$isPrimary=$request->boolean('is_primary');$source->update($d+['is_primary'=>$isPrimary,'is_enabled'=>$request->boolean('is_enabled',true),'status'=>$request->boolean('is_enabled',true)?($source->status==='inactive'?'active':$source->status):'inactive','repair_note'=>$request->input('repair_note')]);if($isPrimary)$mediaFile->update(['source_type'=>$source->type]);$audit->log($request,'media.source-repaired',$mediaFile,'Media source reference updated.',['source_id'=>$source->id,'before'=>$before,'after'=>$source->only(array_keys($before))]);return response()->json(['message'=>__('messages.integration.source_updated')]);}
  public function destroy(Request $request,MediaFile $mediaFile,MediaSource $source,MediaAccessService $access,AuditService $audit){$this->belongs($mediaFile,$source);abort_unless($access->canManageLifecycle($mediaFile,$request->user()),403);abort_if($mediaFile->sources()->count()<=1,422,__('messages.integration.keep_one_source'));$wasPrimary=$source->is_primary;$audit->log($request,'media.source-removed',$mediaFile,'Media source removed.',['source_id'=>$source->id,'type'=>$source->type]);$source->delete();if($wasPrimary&&($next=$mediaFile->sources()->first())){$next->update(['is_primary'=>true]);$mediaFile->update(['source_type'=>$next->type]);}return response()->json(['message'=>__('messages.integration.source_removed')]);}
  public function check(Request $request,MediaFile $mediaFile,MediaSource $source,MediaAccessService $access,IntegrationHealthService $health,AuditService $audit){$this->belongs($mediaFile,$source);abort_unless($access->canSeeMetadata($mediaFile,$request->user()),404);$r=$health->checkSource($source);$audit->log($request,'media.source-checked',$mediaFile,'Media source health check executed.',['source_id'=>$source->id]+$r);return response()->json($r);}
- public function deliver(Request $request,MediaFile $mediaFile,MediaSource $source,MediaAccessService $access){$this->belongs($mediaFile,$source);abort_unless($access->canPreview($mediaFile,$request->user()),403);if(in_array($source->type,['youtube','google-drive'],true)&&$source->open_url)return redirect()->away($source->open_url);if($source->type==='local'){abort_unless(Storage::disk('media')->exists($source->locator),404);return Storage::disk('media')->response($source->locator,$mediaFile->name);}$root=$source->connection?->root_path;abort_unless($source->type==='nas'&&$root,404);$rootReal=realpath($root);abort_unless($rootReal!==false,404);$rel=ltrim(str_replace(chr(0),'',$source->locator),'/\\');abort_if(str_contains($rel,'../')||str_contains($rel,'..\\'),403,'Unsafe NAS source path.');$path=realpath(rtrim($rootReal,DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$rel);abort_unless($path!==false&&($path===$rootReal||str_starts_with($path,rtrim($rootReal,DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR))&&is_file($path)&&is_readable($path),404);return response()->file($path);}
+ /**
+  * Serve an asset from one of its sources, falling over if that one is gone.
+  *
+  * The review (F43) asked for multi-source identity and source failover. A
+  * broken NAS reference need not be a broken asset when the same thing is
+  * also on Drive, and the person opening it does not care which answered.
+  * The fallback is audited, so a degraded delivery does not look like a
+  * normal one in the record.
+  */
+ public function deliver(Request $request,MediaFile $mediaFile,MediaSource $source,MediaAccessService $access,\App\Services\SourceFailoverService $failover,AuditService $audit){$this->belongs($mediaFile,$source);abort_unless($access->canPreview($mediaFile,$request->user()),403);
+  $resolved=$failover->resolve($mediaFile,$source);
+  if($resolved['fell_back']&&$resolved['source']){
+   $audit->log($request,'media.source-failover',$mediaFile,'Served from an alternative source.',['requested_source_id'=>(int)$source->id,'served_source_id'=>(int)$resolved['source']->id,'requested_status'=>$source->status]);
+   $source=$resolved['source'];
+  }
+if(in_array($source->type,['youtube','google-drive'],true)&&$source->open_url)return redirect()->away($source->open_url);if($source->type==='local'){abort_unless(Storage::disk('media')->exists($source->locator),404);return Storage::disk('media')->response($source->locator,$mediaFile->name);}$root=$source->connection?->root_path;abort_unless($source->type==='nas'&&$root,404);$rootReal=realpath($root);abort_unless($rootReal!==false,404);$rel=ltrim(str_replace(chr(0),'',$source->locator),'/\\');abort_if(str_contains($rel,'../')||str_contains($rel,'..\\'),403,'Unsafe NAS source path.');$path=realpath(rtrim($rootReal,DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$rel);abort_unless($path!==false&&($path===$rootReal||str_starts_with($path,rtrim($rootReal,DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR))&&is_file($path)&&is_readable($path),404);return response()->file($path);}
+ /**
+  * The related-asset graph around one asset (F43).
+  *
+  * Two hops. Relations are stored one way and read both ways, so an asset
+  * related to this one is related whichever row recorded it.
+  */
+ public function relatedGraph(Request $request,MediaFile $mediaFile,MediaAccessService $access,\App\Services\SourceFailoverService $failover)
+ {
+  abort_unless($access->canSeeMetadata($mediaFile,$request->user()),404);
+  $graph=$failover->relatedGraph($mediaFile,(int)$request->integer('hops',2));
+  // Only the assets this person may see. A relation is not a way around
+  // the policy on the thing at the other end of it.
+  $visible=\App\Models\MediaFile::whereIn('id',array_column($graph['nodes'],'id'));
+  $allowed=$access->applyVisibility($visible,$request->user())->pluck('id')->map('intval')->all();
+  $graph['nodes']=array_values(array_filter($graph['nodes'],fn($n)=>in_array($n['id'],$allowed,true)));
+  $graph['edges']=array_values(array_filter($graph['edges'],fn($e)=>in_array($e['from'],$allowed,true)&&in_array($e['to'],$allowed,true)));
+  return response()->json($graph);
+ }
+
+ /** Assets the portal believes have a broken source, for the repair screen. */
+ public function brokenSources(Request $request,\App\Services\SourceFailoverService $failover,IntegrationHealthService $health)
+ {
+  $user=$request->user();
+  abort_unless(in_array($user->role,['super-admin','department-admin'],true),403);
+  $files=$failover->brokenAssets($user->role==='super-admin'?null:(int)$user->department_id);
+
+  return response()->json(['assets'=>$files->map(fn(MediaFile $f)=>[
+   'id'=>(int)$f->id,'name'=>$f->name,'type'=>$f->type,
+   'sources'=>$f->sources->map(fn(MediaSource $s)=>$health->publicSource($s,false))->values()->all(),
+   // Whether anything else could serve it, which is the difference between
+   // an inconvenience and a lost asset.
+   'has_working_source'=>$f->sources->contains(fn(MediaSource $s)=>$s->is_enabled&&$s->status!=='broken'),
+  ])->values()->all()]);
+ }
+
  private function belongs(MediaFile $m,MediaSource $s):void{abort_unless($s->media_file_id===$m->id,404);}
  private function validateSource(Request $r):array{return $r->validate(['type'=>['required',Rule::in(['local','nas','google-drive','youtube'])],'label'=>'nullable|string|max:160','locator'=>'required|string|max:4000','external_id'=>'nullable|string|max:255','integration_connection_id'=>'nullable|integer|exists:integration_connections,id','is_primary'=>'nullable|boolean','is_enabled'=>'nullable|boolean','repair_note'=>'nullable|string|max:2000']);}
  private function validateConnection(array $d):void{if(in_array($d['type'],['nas','google-drive'],true))abort_if(empty($d['integration_connection_id']),422,__('messages.integration.connection_required'));if(!empty($d['integration_connection_id'])){$c=IntegrationConnection::find($d['integration_connection_id']);abort_unless($c&&$c->type===$d['type'],422,__('messages.integration.connection_type_mismatch'));}}

@@ -7,6 +7,7 @@ import type { MetadataFieldDefinition, AiTaggingSettings, AiSearchSettings, AppV
 import AiProvidersPanel from './AiProvidersPanel';
 import FolderTemplatesPanel from './FolderTemplatesPanel';
 import WorkspacesPanel from './WorkspacesPanel';
+import ConnectorScopesPanel from './ConnectorScopesPanel';
 import BackupSettingsPanel from './BackupSettingsPanel';
 import UatReadinessPanel from './UatReadinessPanel';
 import FeatureCompletionPanel from './FeatureCompletionPanel';
@@ -283,6 +284,8 @@ export default function SettingsPanel(p:Props){
   {tab==='metadata'&&isSuper&&<div style={{marginBottom:18}}><FolderTemplatesPanel/></div>}
   {/* Workspaces sit with users: a workspace is mostly about who is in it. */}
   {tab==='users'&&isSuper&&<div style={{marginBottom:18}}><WorkspacesPanel/></div>}
+  {/* Approved connector folders sit with search: what they are for is being findable. */}
+  {tab==='search'&&isSuper&&<div style={{marginBottom:18}}><ConnectorScopesPanel/></div>}
   {tab==='metadata'&&isSuper&&<div className="settings-card" style={{marginBottom:18}}>
     <h2 className="settings-card-title"><Sparkles size={18}/> {t('settings.ai_tagging_title')}</h2>
     <Guide>{t('settings.ai_tagging_guide')}</Guide>

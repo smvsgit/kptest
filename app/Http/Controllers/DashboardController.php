@@ -231,6 +231,13 @@ class DashboardController extends Controller
             'fontFamilies' => $user->role === 'super-admin' ? FontFamily::with('files')->orderByDesc('is_system')->orderBy('name')->get() : [],
             'appearanceSettings' => SystemSetting::valueFor('appearance.fonts', ['global' => 'hind-vadodara', 'gujarati' => 'hind-vadodara', 'hindi' => 'noto-sans-devanagari', 'english' => 'inter']),
             'searchSettings' => $searchSettings,
+            // Results from approved connector scopes, alongside the library's
+            // own, so one search answers both. Empty when nothing is approved,
+            // when the portal has connector search off, or when this person's
+            // workspace is not allowed to use the connector. (Review F27.)
+            'connectorResults' => $request->filled('search')
+                ? app(\App\Services\ScopeIndexService::class)->search($user, (string) $request->get('search'))
+                : [],
             // The key is deliberately absent: it is write-only, so the screen
             // cannot show it and an empty box means "keep the stored one".
             // AI tagging: whether it is configured at all, whether this role may

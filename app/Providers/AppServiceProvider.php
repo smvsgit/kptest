@@ -39,6 +39,11 @@ class AppServiceProvider extends ServiceProvider
         // one request - a grid of five hundred rows asks once per row.
         $this->app->scoped(\App\Services\WorkspaceService::class);
         $this->app->scoped(\App\Services\SharingService::class);
+
+        // Listing a remote folder is the only thing a connector client does.
+        // Bound here so a second connector type is a binding rather than a
+        // branch, and so indexing can be tested without credentials.
+        $this->app->bind(\App\Services\RemoteFolderClient::class, \App\Services\GoogleDriveFolderClient::class);
     }
 
     /**

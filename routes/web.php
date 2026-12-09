@@ -258,6 +258,20 @@ Route::middleware('auth')->group(function () {
     Route::post('/shares/{type}/{id}', [\App\Http\Controllers\MediaShareController::class, 'store'])->whereIn('type', ['file', 'folder'])->name('shares.store');
     Route::delete('/shares/{mediaShare}', [\App\Http\Controllers\MediaShareController::class, 'destroy'])->name('shares.destroy');
 
+    // Approved connector scopes (F27). Approving a folder on someone else's
+    // Drive is a Super Admin decision; the controller enforces it and audits
+    // the approval, every indexing run and the removal.
+    Route::get('/settings/connector-scopes', [\App\Http\Controllers\IntegrationScopeController::class, 'index'])->name('scopes.index');
+    Route::post('/settings/connector-scopes', [\App\Http\Controllers\IntegrationScopeController::class, 'store'])->name('scopes.store');
+    Route::patch('/settings/connector-scopes/{integrationScope}', [\App\Http\Controllers\IntegrationScopeController::class, 'update'])->name('scopes.update');
+    Route::delete('/settings/connector-scopes/{integrationScope}', [\App\Http\Controllers\IntegrationScopeController::class, 'destroy'])->name('scopes.destroy');
+    Route::post('/settings/connector-scopes/{integrationScope}/reindex', [\App\Http\Controllers\IntegrationScopeController::class, 'reindex'])->name('scopes.reindex');
+    Route::get('/connector-scopes/{integrationScope}/browse', [\App\Http\Controllers\IntegrationScopeController::class, 'browse'])->name('scopes.browse');
+
+    // Reference assets and related sources (F43).
+    Route::get('/files/{mediaFile}/related-graph', [\App\Http\Controllers\MediaSourceController::class, 'relatedGraph'])->name('files.related-graph');
+    Route::get('/sources/broken', [\App\Http\Controllers\MediaSourceController::class, 'brokenSources'])->name('sources.broken');
+
     // Workspaces (F25). Super Admin only; the controller enforces it.
     Route::get('/settings/workspaces', [\App\Http\Controllers\WorkspaceController::class, 'index'])->name('settings.workspaces.index');
     Route::post('/settings/workspaces', [\App\Http\Controllers\WorkspaceController::class, 'store'])->name('settings.workspaces.store');

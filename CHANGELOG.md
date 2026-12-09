@@ -1,5 +1,62 @@
 # Asset Library - Changelog
 
+## v20.05 - Approved Folders, and a Second Way In (2026-12-09)
+
+F27 and F43: scoped connector indexing, and multi-source assets that survive
+one source going away.
+
+- **Approved connector folders (F27).** A scope is one folder on a connector
+  that somebody approved, written down as an approval. Indexing walks that
+  folder and everything inside it and **never climbs above it** - the review
+  said in so many words that a whole-account crawl would not do, and a test
+  asserts that the walk never asks for a folder outside the scope.
+
+  The index is a catalogue, not a copy: names, paths, ids and sizes, so the
+  portal can search and link. The bytes stay where they are, which is what
+  reference-only means and also why **withdrawing an approval is one action** -
+  the index goes with it and there is nothing else to clean up.
+
+  Search results from approved folders arrive alongside the library's own and
+  are labelled as coming from a connector. Three gates have to agree before a
+  scope is searched: the scope is switched on and marked for search, the
+  portal has connector search enabled - **on by default**, as the extension
+  asks - and the searcher's workspace is allowed to use that connector.
+
+  Something deleted at the far end stops being findable here in the next
+  indexing run. A run that *failed* deletes nothing: a connector that fell
+  over has told us nothing about what is still there, and pruning the index
+  on that basis would be wrong.
+
+  Listing a remote folder is the only thing a connector client has to do.
+  Everything else - recursion, the caps, the pruning, the search, the
+  enforcement - is shared, which is what lets all of it be tested without
+  credentials and makes a second connector type a binding rather than a
+  branch.
+
+- **Multi-source assets and failover (F43).** An asset can be in several
+  places at once: the portal's own storage, the NAS, a Drive reference, a
+  YouTube publication. They are one asset with several sources, and the
+  useful consequence is that **a broken source need not be a broken asset**.
+
+  Delivery falls over to the best alternative when the usual source cannot be
+  reached, and the fallback is audited, so a degraded delivery does not look
+  like a normal one in the record. The order is primary, then healthy, then
+  unchecked, then broken - an unchecked source is tried before a broken one
+  because "we have never looked" and "we looked and it was gone" are
+  different, and only one of them is evidence.
+
+  The broken-source report says, per asset, whether anything else still
+  works. That is the difference between an inconvenience and a lost asset,
+  and it is the first thing somebody repairing references needs to know.
+
+- **The related-asset graph (F43).** What an asset is linked to, and what
+  those are linked to - two hops, because one is a list and three is a
+  diagram nobody reads. Relations are stored one way and read both ways. The
+  graph shows only assets the person could already see: a relation is not a
+  way around the policy on the thing at the other end of it.
+
+Full suite 570 tests, all passing.
+
 ## v20.04 - Workspaces, and Who May See (2026-12-09)
 
 F25 and F26: the workspace architecture, and the Member / External Member
