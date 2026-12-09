@@ -1,5 +1,62 @@
 # Asset Library - Changelog
 
+## v20.02 - Three Dimensions, and Two Lists (2026-12-09)
+
+The remaining three findings of the 8 December retest that were code rather
+than configuration or evidence.
+
+- **The portal can hold a 3D file (F31).** A `.blend` was refused at preflight
+  and Browse offered only image, video, audio and document. Underneath that
+  were three separate problems, and the smallest one was the extensions.
+
+  The answer to "what kind of file is this" was **copied into five places** -
+  two upload controllers, two version controllers and the MCP tools - each with
+  its own extension lists, which had already drifted. There is one
+  `MediaTypeService` now, and an administrator can regroup an extension in
+  settings without a migration.
+
+  There was also a **second hardcoded allowed-extension list**, separate from
+  the upload policy an administrator actually edits, used by version
+  replacement. So a file could pass preflight and still be refused when
+  replacing a version, and the two lists could disagree about anything else
+  too. There is one answer now, and it is the configured one.
+
+  And `media_files.type` was `enum('image','video','audio','document')`, so the
+  database itself would have refused a model whatever the application said -
+  the same shape that made Department Admin unstorable on PostgreSQL in v20.00,
+  and for the same reason: `->change()` does not drop a CHECK constraint. The
+  column is a plain string now and the PostgreSQL constraint is dropped by
+  name.
+
+  3D files are allowed to upload by default: `blend`, `fbx`, `obj`, `stl`,
+  `gltf`, `glb`, `dae`, `3ds`, `usdz`, `abc`, `ply`. An installation where an
+  administrator has set their own allowed list keeps it exactly - regrouping an
+  extension must never quietly widen upload policy, and a test enforces that.
+  A 3D file is stored and served like any other asset and deliberately not
+  previewed; a viewer is a later phase.
+
+- **New project roots have a convention (F30).** The 7 December addendum sets
+  `YYYY_ProjectName_Department_AzureID` for new project roots. The portal now
+  recognises it, can build one from its parts for a template, and says so when
+  a new top-level folder does not follow it. It advises rather than refuses,
+  because the addendum applies to new roots; an administrator can require it or
+  switch the advice off. Folders inside a project are not project roots and are
+  left alone, and nothing renames a folder that already exists - which the
+  addendum is explicit about and a test holds to.
+
+- **An empty list says it is empty (F11).** Publication correctly asked for
+  Year, Event, City and Language, and the Event and City lists had nothing in
+  them, so there was no way to answer it and no sign of why. "Event is missing"
+  and "nobody has created any events yet" are different problems, and the
+  person being stopped is the only one who cannot tell them apart. Both the
+  folder screen and the agent now report which required lists are empty,
+  alongside what is missing.
+
+  The values themselves are still the organisation's to supply: seeding
+  approved operational master data is not something a portal should invent.
+
+The suite is 519 tests, from 498.
+
 ## v20.01 - What the Retest Found (2026-12-09)
 
 The 8 December external retest of the deployed v20.00 portal raised 44 findings.

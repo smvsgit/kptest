@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MasterDataValue;
 use App\Models\MediaFile;
 use App\Models\SystemSetting;
 
@@ -67,6 +68,40 @@ class MetadataRequirementService
         $values = [];
         foreach ($this->requiredFields($settings) as $field) $values[$field] = $media->{$field};
         return $this->missingFromValues($values, $settings);
+    }
+
+    /** Which required field is backed by which master list. */
+    private const MASTER_LISTS = [
+        'country_id' => 'country', 'state_id' => 'state', 'city_id' => 'city',
+        'mandir_id' => 'mandir', 'event_id' => 'event', 'person_id' => 'person',
+        'language_id' => 'language', 'media_type_id' => 'media_type',
+    ];
+
+    /**
+     * Required fields whose list has nothing in it to choose.
+     *
+     * The 8 December review walked into this: publication correctly asked for
+     * Year, Event, City and Language, and the Event and City lists were empty,
+     * so there was no way to answer it (F11). "Event is missing" and "nobody
+     * has created any events yet" are different problems and the person being
+     * stopped is the only one who cannot tell them apart.
+     *
+     * @return array<string,string> field label => master list type
+     */
+    public function emptyListsFor(array $missingFields = [], ?array $settings = null): array
+    {
+        $fields = $missingFields ?: $this->requiredFields($settings);
+        $empty = [];
+
+        foreach ($fields as $field) {
+            $type = self::MASTER_LISTS[$field] ?? null;
+            if (!$type) continue;
+
+            $exists = MasterDataValue::query()->where('type', $type)->where('is_active', true)->exists();
+            if (!$exists) $empty[isset(self::LABELS[$field]) ? __(self::LABELS[$field]) : $field] = $type;
+        }
+
+        return $empty;
     }
 
     /** True when the asset carries everything needed to appear in the library. */

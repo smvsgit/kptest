@@ -491,10 +491,18 @@ class FolderWorkspaceController extends Controller
         $message = count($published).' asset(s) updated in '.$folder->name.'.';
         if ($skipped) $message .= ' '.count($skipped).' could not be activated because required metadata is missing.';
 
+        // "Event is missing" and "nobody has created any events yet" are
+        // different problems, and the person being stopped is the only one who
+        // cannot tell them apart (review F11).
+        $emptyLists = $skipped
+            ? $metadata->emptyListsFor()
+            : [];
+
         return response()->json([
             'message' => $message,
             'updated_ids' => $published,
             'blocked' => $skipped,
+            'empty_master_lists' => $emptyLists,
         ]);
     }
 

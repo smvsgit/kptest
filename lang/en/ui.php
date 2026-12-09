@@ -155,6 +155,7 @@ return [
         'images' => 'Images',
         'videos' => 'Videos',
         'audio' => 'Audio',
+        'models' => '3D Models',
         'documents' => 'Sheets/Docs',
         'all_departments' => 'All Departments',
         'all_policies' => 'All Access Policies',

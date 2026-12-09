@@ -12,7 +12,7 @@ interface Props {
 }
 
 const INPUT_TYPES: MetadataFieldInput[] = ['text', 'textarea', 'number', 'date', 'select', 'checkbox'];
-const MEDIA_TYPES: MediaFileType[] = ['image', 'video', 'audio', 'document'];
+const MEDIA_TYPES: MediaFileType[] = ['image', 'video', 'audio', 'model', 'document'];
 
 type Draft = {
     label: string; help: string; input_type: MetadataFieldInput; applies_to: MediaFileType[];

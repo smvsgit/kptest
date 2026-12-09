@@ -254,25 +254,26 @@ class MediaFileController extends Controller
         app(\App\Services\LocationHierarchyService::class)->assertValid($request->only(\App\Services\LocationHierarchyService::FIELDS));
     }
 
-    const ALLOWED_MIMES = [
-        // Video
-        'mp4', 'mov', 'avi', 'mkv', 'webm', 'flv', 'wmv', 'm4v', '3gp',
-        // Image
-        'jpg', 'jpeg', 'png', 'webp', 'gif', 'svg', 'bmp', 'tiff', 'tif',
-        'ico', 'heic', 'heif', 'avif', 'raw',
-        // Audio
-        'mp3', 'wav', 'aac', 'ogg', 'm4a', 'flac', 'wma', 'opus',
-        // Document
-        'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
-        'txt', 'csv', 'rtf', 'zip', 'rar', '7z',
-    ];
+    /**
+     * What a version replacement may carry.
+     *
+     * This used to be a second hardcoded list of extensions, separate from
+     * the upload policy an administrator actually edits - so a .blend passed
+     * preflight and was still refused here, and the two could disagree about
+     * anything else too (review F31). There is one answer now, and it is the
+     * configured one.
+     *
+     * @return array<int,string>
+     */
+    public static function allowedExtensions(): array
+    {
+        return app(\App\Services\UploadPolicyService::class)->settings()['allowed_extensions'] ?? [];
+    }
 
     private function resolveType(string $ext): string
     {
-        if (in_array($ext, ['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv', 'wmv', 'm4v', '3gp'])) return 'video';
-        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg', 'bmp', 'tiff', 'tif', 'ico', 'heic', 'heif', 'avif', 'raw'])) return 'image';
-        if (in_array($ext, ['mp3', 'wav', 'aac', 'ogg', 'm4a', 'flac', 'wma', 'opus'])) return 'audio';
-        return 'document';
+        // One place decides what kind a file is (review F31).
+        return app(\App\Services\MediaTypeService::class)->forExtension($ext);
     }
 
     /**

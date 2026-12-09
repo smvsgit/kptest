@@ -19,7 +19,7 @@ export interface ApprovalDelegation { id:number; department_id:number; delegator
 export interface SecurityAuthSettings { failed_login_limit:number; lockout_minutes:number; session_timeout_minutes:number; password_min_length:number; }
 export interface AccessMaturitySettings { default_expiry_hours:number; signed_download_minutes:number; max_bulk_request_files:number; }
 export interface AppVersion { current:string; previous:string; release_type:'major'|'minor'|string; release_date:string; release_name:string; }
-export type FileType = 'image'|'video'|'audio'|'document';
+export type FileType = 'image'|'video'|'audio'|'model'|'document';
 export type AccessPolicy = 'public'|'protected'|'private';
 export type AccessLevel = 'view'|'download';
 export type AccessRequestStatus='pending'|'approved'|'rejected'|'more-info'|'expired'|'revoked'|'cancelled';

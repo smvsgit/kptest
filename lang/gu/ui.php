@@ -156,6 +156,7 @@ return [
         'images' => 'ચિત્રો',
         'videos' => 'વીડિયો',
         'audio' => 'ઓડિયો',
+        'models' => '3D મોડેલ',
         'documents' => 'દસ્તાવેજ',
         'all_departments' => 'બધા વિભાગ',
         'all_policies' => 'બધી પ્રવેશ નીતિ',

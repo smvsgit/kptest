@@ -164,9 +164,8 @@ class ChunkUploadController extends Controller
 
     private function resolveType(string $ext): string
     {
-        if(in_array($ext,['mp4','mov','avi','mkv','webm','flv','wmv','m4v','3gp'],true))return'video';
-        if(in_array($ext,['jpg','jpeg','png','webp','gif','svg','bmp','tiff','tif','ico','heic','heif','avif','raw'],true))return'image';
-        if(in_array($ext,['mp3','wav','aac','ogg','m4a','flac','wma','opus'],true))return'audio';return'document';
+        // One place decides what kind a file is (review F31).
+        return app(\App\Services\MediaTypeService::class)->forExtension($ext);
     }
 
     /**

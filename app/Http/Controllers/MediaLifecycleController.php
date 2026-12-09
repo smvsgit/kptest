@@ -53,7 +53,7 @@ class MediaLifecycleController extends Controller
         $file = $request->file('file');
         $uploadPolicy->validateUploadedFile($file);
         $ext = strtolower($file->getClientOriginalExtension());
-        abort_unless(in_array($ext, \App\Http\Controllers\MediaFileController::ALLOWED_MIMES, true), 422, 'File type not allowed.');
+        abort_unless(in_array($ext, \App\Http\Controllers\MediaFileController::allowedExtensions(), true), 422, 'File type not allowed.');
         abort_unless($this->resolveType($ext) === $mediaFile->type, 422, __('messages.file.version_type_mismatch'));
 
         $version = $versions->replaceWithUpload($mediaFile, $file, $request->user(), $data['change_note']);
@@ -181,9 +181,7 @@ class MediaLifecycleController extends Controller
 
     private function resolveType(string $ext): string
     {
-        if (in_array($ext, ['mp4','mov','avi','mkv','webm','flv','wmv','m4v','3gp'], true)) return 'video';
-        if (in_array($ext, ['jpg','jpeg','png','webp','gif','svg','bmp','tiff','tif','ico','heic','heif','avif','raw'], true)) return 'image';
-        if (in_array($ext, ['mp3','wav','aac','ogg','m4a','flac','wma','opus'], true)) return 'audio';
-        return 'document';
+        // One place decides what kind a file is (review F31).
+        return app(\App\Services\MediaTypeService::class)->forExtension($ext);
     }
 }

@@ -197,6 +197,7 @@ return [
         'download_disabled' => 'Download access is disabled for this file.',
     ],
     'folder' => [
+        'naming_advice' => 'Project roots follow the convention :pattern. This folder does not, which is allowed but worth checking.',
         'own_department_only' => 'You can only organise your own department.',
         'destination_department' => 'The destination folder is in another department.',
         'one_department' => 'Assets from more than one department cannot be moved together.',

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Archive, Clock3, Database, FileText, Files, Image, Music, RotateCcw, Save, Search, Shield, SlidersHorizontal, Star, Trash2, Video, X, UploadCloud, FolderUp, Sparkles } from 'lucide-react';
+import { Archive, Clock3, Database, FileText, Box, Files, Image, Music, RotateCcw, Save, Search, Shield, SlidersHorizontal, Star, Trash2, Video, X, UploadCloud, FolderUp, Sparkles } from 'lucide-react';
 import type { Category, AiSearchState, AccessPolicy, Department, FilterOwner, MasterDataMap, MasterDataValue, MediaFile, MetadataSettings, PaginatedResult, QuickViewCounts, SavedSearch, SearchSettings, Stats, User, UserRole } from '../../types';
 import MediaCard from '../media/MediaCard';
 import { useT } from '../../i18n';
@@ -78,7 +78,7 @@ export default function BrowsePanel(p:Props){
     // made this component run two hooks when hidden and three when shown, so
     // moving between panels tripped React's hook-order check (#300/#310).
     const activeType=filters.type||'all';
-    const filterTypes=[{key:'all',label:t('filters.all_files'),icon:null},{key:'image',label:t('filters.images'),icon:<Image size={14}/>},{key:'video',label:t('filters.videos'),icon:<Video size={14}/>},{key:'audio',label:t('filters.audio'),icon:<Music size={14}/>},{key:'document',label:t('filters.documents'),icon:<FileText size={14}/>}];
+    const filterTypes=[{key:'all',label:t('filters.all_files'),icon:null},{key:'image',label:t('filters.images'),icon:<Image size={14}/>},{key:'video',label:t('filters.videos'),icon:<Video size={14}/>},{key:'audio',label:t('filters.audio'),icon:<Music size={14}/>},{key:'model',label:t('filters.models'),icon:<Box size={14}/>},{key:'document',label:t('filters.documents'),icon:<FileText size={14}/>}];
     const typeLabel=filterTypes.find(ft=>ft.key===activeType)?.label||t('filters.all_files');
     let subtitle=filters.quick_view==='favorites'?t('browse.subtitle_favorites'):filters.quick_view==='recent'?t('browse.subtitle_recent'):t('browse.subtitle_default');
     if(filters.search)subtitle=t('browse.subtitle_search',{query:filters.search});

@@ -17,7 +17,7 @@ export interface FolderNode {
     is_active:boolean; depth:number; file_count:number;
 }
 export interface FolderFile {
-    id:number; name:string; type:'image'|'video'|'audio'|'document'; size:number;
+    id:number; name:string; type:'image'|'video'|'audio'|'model'|'document'; size:number;
     asset_status:string; access_policy:AccessPolicy; needs_metadata:boolean; created_at:string|null;
 }
 interface Props {

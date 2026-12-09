@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class MetadataFieldDefinition extends Model
 {
     public const INPUT_TYPES = ['text', 'textarea', 'number', 'date', 'select', 'checkbox'];
-    public const MEDIA_TYPES = ['image', 'video', 'audio', 'document'];
+    public const MEDIA_TYPES = ['image', 'video', 'audio', 'model', 'document'];
 
     /**
      * Names the portal keeps for itself. A custom field may not take one of

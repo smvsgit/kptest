@@ -14,6 +14,7 @@ class UploadPolicyService
         'mp4','mov','avi','mkv','webm','flv','wmv','m4v','3gp',
         'jpg','jpeg','png','webp','gif','svg','bmp','tiff','tif','ico','heic','heif','avif','raw',
         'mp3','wav','aac','ogg','m4a','flac','wma','opus',
+        'blend','fbx','obj','stl','gltf','glb','dae','3ds','usdz','abc','ply',
         'pdf','doc','docx','xls','xlsx','ppt','pptx','txt','csv','rtf','zip','rar','7z',
     ];
 

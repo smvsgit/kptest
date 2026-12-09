@@ -34,7 +34,7 @@ final class ToolRegistry
                 'writes' => false,
                 'schema' => ['type' => 'object', 'properties' => [
                     'query' => self::str('Words to look for in the name, tags, description or related master names.'),
-                    'type' => ['type' => 'string', 'enum' => ['image', 'video', 'audio', 'document']],
+                    'type' => ['type' => 'string', 'enum' => ['image', 'video', 'audio', 'model', 'document']],
                     'department_id' => self::int('Limit to one department.'),
                     'folder_id' => self::int('Limit to one folder.'),
                     'category_id' => self::int('Limit to one category.'),
