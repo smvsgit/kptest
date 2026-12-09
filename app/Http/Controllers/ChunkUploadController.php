@@ -121,6 +121,7 @@ class ChunkUploadController extends Controller
             'access_policy'=>$request->access_policy?:'public','download_allowed'=>$request->boolean('download_allowed',true),'tags'=>$tags,'resolution'=>$resolution,
             'file_path'=>$finalRel,'thumbnail_path'=>null,'uploaded_by'=>$request->user()?->id,'owner_user_id'=>$request->user()?->id,
         ]);
+        app(\App\Services\FolderContextService::class)->applyTo($media);
         ProcessMediaFile::dispatch($media->id);
         $audit->log($request,'media.uploaded',$media,'Media uploaded with resumable chunk transfer.',[
             'name'=>$media->name,'size'=>$media->size,'type'=>$media->type,'department_id'=>$media->department_id,

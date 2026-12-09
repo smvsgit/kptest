@@ -248,6 +248,7 @@ class PortalTools
         ]);
         @unlink($temp);
 
+        app(\App\Services\FolderContextService::class)->applyTo($file);
         \App\Jobs\ProcessMediaFile::dispatch($file->id);
         $this->audit->log($this->request, 'media.uploaded', $file, 'Media uploaded over MCP.', [
             'name' => $file->name, 'size' => $file->size, 'folder_id' => $file->folder_id, 'via' => 'mcp',

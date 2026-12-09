@@ -32,6 +32,9 @@ class AppServiceProvider extends ServiceProvider
         // Folder paths are assembled for every asset in a listing; scoping the
         // service lets it answer the second file in a folder for free.
         $this->app->scoped(\App\Services\FolderPathService::class);
+        // Resolving a folder's project context walks the ancestor chain, and
+        // a bulk upload asks about the same folder for every file.
+        $this->app->scoped(\App\Services\FolderContextService::class);
     }
 
     /**

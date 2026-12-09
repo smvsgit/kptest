@@ -49,10 +49,22 @@ class AiProviderClient
             return $this->fail($provider, __('messages.ai.unreachable'), null);
         }
 
-        if ($response->status() === 401 && $provider->auth_type === 'oauth2' && $this->oauth->refresh($provider)) {
+        if ($response->status() === 401 && $provider->usesOauth() && $this->oauth->refresh($provider)) {
             // One retry, and only after a refresh actually succeeded.
             try {
                 $response = $this->send($provider->fresh(), $instructions, $prompt, $imageDataUri);
+            } catch (Throwable) {
+                return $this->fail($provider, __('messages.ai.unreachable'), null);
+            }
+        }
+
+        // A provider that holds both credentials falls back to the key when
+        // the sign-in is refused and cannot be refreshed. The point of
+        // keeping both is that one of them failing is not an outage.
+        if ($response->status() === 401 && $provider->auth_type === 'both'
+            && ($provider->credentials()['api_key'] ?? '') !== '') {
+            try {
+                $response = $this->send($provider->fresh(), $instructions, $prompt, $imageDataUri, 'api_key');
             } catch (Throwable) {
                 return $this->fail($provider, __('messages.ai.unreachable'), null);
             }
@@ -91,9 +103,9 @@ class AiProviderClient
 
     // ------------------------------------------------------------ sending
 
-    private function send(AiProvider $provider, string $instructions, string $prompt, ?string $image)
+    private function send(AiProvider $provider, string $instructions, string $prompt, ?string $image, ?string $using = null)
     {
-        $request = $this->authorised($provider)
+        $request = $this->authorised($provider, $using)
             ->acceptJson()
             ->timeout(max(5, min(120, (int) $provider->timeout_seconds)));
 
@@ -102,7 +114,7 @@ class AiProviderClient
             : $request->post($this->url($provider, '/chat/completions'), $this->openAiBody($provider, $instructions, $prompt, $image));
     }
 
-    private function authorised(AiProvider $provider): PendingRequest
+    private function authorised(AiProvider $provider, ?string $using = null): PendingRequest
     {
         $request = Http::asJson();
         $credentials = $provider->credentials();
@@ -115,7 +127,7 @@ class AiProviderClient
             $request = $request->withHeaders(['anthropic-version' => (string) ($provider->options['anthropic_version'] ?? '2023-06-01')]);
         }
 
-        return match ($provider->auth_type) {
+        return match ($using ?? $provider->activeAuth()) {
             // Anthropic reads x-api-key; everything else reads a bearer token.
             'api_key' => $provider->protocol === 'anthropic-messages'
                 ? $request->withHeaders(['x-api-key' => (string) ($credentials['api_key'] ?? '')])

@@ -30,7 +30,13 @@ class AiProvider extends Model
 
     public const PROTOCOLS = ['openai-chat', 'anthropic-messages'];
 
-    public const AUTH_TYPES = ['api_key', 'oauth2', 'none'];
+    /**
+     * 'both' is a provider that holds a key *and* a browser sign-in. Several
+     * services offer either, and an organisation that has signed in through
+     * the browser still wants the key as a standing fallback - so a refresh
+     * that fails at two in the morning does not take AI tagging down with it.
+     */
+    public const AUTH_TYPES = ['api_key', 'oauth2', 'both', 'none'];
 
     protected $fillable = [
         'name', 'protocol', 'base_url', 'model', 'auth_type',
@@ -87,6 +93,38 @@ class AiProvider extends Model
 
     // ------------------------------------------------------------- state
 
+    /** Does this provider offer a browser sign-in? */
+    public function usesOauth(): bool
+    {
+        return in_array($this->auth_type, ['oauth2', 'both'], true);
+    }
+
+    /** May this provider authorise with a stored key? */
+    public function usesApiKey(): bool
+    {
+        return in_array($this->auth_type, ['api_key', 'both'], true);
+    }
+
+    /**
+     * Which credential a call should actually use right now.
+     *
+     * A live sign-in is preferred where there is one, because it is the one
+     * an administrator consciously granted and it can be revoked at the
+     * provider. The key is what is left when there is no usable token.
+     */
+    public function activeAuth(): string
+    {
+        $credentials = $this->credentials();
+
+        if ($this->usesOauth() && ($credentials['access_token'] ?? '') !== '' && !$this->tokenHasExpired()) {
+            return 'oauth2';
+        }
+        if ($this->usesApiKey() && ($credentials['api_key'] ?? '') !== '') return 'api_key';
+        if ($this->usesOauth() && ($credentials['access_token'] ?? '') !== '') return 'oauth2';
+
+        return 'none';
+    }
+
     /** Enough to make a call: a URL, a model, and whatever authorising needs. */
     public function isUsable(): bool
     {
@@ -94,17 +132,15 @@ class AiProvider extends Model
             return false;
         }
 
-        return match ($this->auth_type) {
-            'api_key' => ($this->credentials()['api_key'] ?? '') !== '',
-            'oauth2' => ($this->credentials()['access_token'] ?? '') !== '',
-            default => true,
-        };
+        if ($this->auth_type === 'none') return true;
+
+        return $this->activeAuth() !== 'none';
     }
 
     /** True once a signed-in token is past its expiry and needs refreshing. */
     public function tokenHasExpired(): bool
     {
-        return $this->auth_type === 'oauth2'
+        return $this->usesOauth()
             && $this->oauth_expires_at !== null
             && $this->oauth_expires_at->isPast();
     }
@@ -120,6 +156,7 @@ class AiProvider extends Model
             'signed_in' => ($credentials['access_token'] ?? '') !== '',
             'can_refresh' => ($credentials['refresh_token'] ?? '') !== '',
             'account' => $this->oauth_account,
+            'active_auth' => $this->activeAuth(),
             'expires_at' => $this->oauth_expires_at?->toIso8601String(),
             'expired' => $this->tokenHasExpired(),
         ];

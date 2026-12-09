@@ -3,7 +3,7 @@ import {
     ArrowLeft, ArrowRight, ArrowUp, RotateCw, Search, FolderPlus, UploadCloud, Pencil, Trash2,
     FolderInput, Tag, Globe2, ChevronRight, ChevronDown, Folder, FolderOpen, Image as ImageIcon,
     Video, Music, FileText, LayoutGrid, List, Columns3, X, Loader2,
-    Download, Copy, Scissors, ClipboardPaste, Eye,
+    Download, Copy, Scissors, ClipboardPaste, Eye, FolderTree, CopyPlus,
 } from 'lucide-react';
 import type { MetadataFieldDefinition, AiTaggingState, AccessPolicy, Category, MasterDataMap, MetadataSettings, UploadSettings, User, VisibilityRole } from '../../types';
 import { formatBytes } from '../../format';
@@ -11,6 +11,8 @@ import { getCsrf } from '../../upload';
 import { useTx } from '../../i18n';
 import FolderInspector from '../media/FolderInspector';
 import FolderPickerModal from '../modals/FolderPickerModal';
+import NewProjectModal from '../modals/NewProjectModal';
+import FolderContextModal from '../modals/FolderContextModal';
 
 export interface FolderNode {
     id:number; parent_id:number|null; name:string; description:string|null;
@@ -83,6 +85,9 @@ export default function FoldersPanel(p:Props){
     const [filter,setFilter]=useState('');
     const [menu,setMenu]=useState<MenuState>(null);
     const [inspector,setInspector]=useState<'metadata'|'publish'|null>(null);
+    // The template generator and the project-context editor (F28/F29).
+    const [newProject,setNewProject]=useState(false);
+    const [contextFor,setContextFor]=useState<number|null>(null);
     // Assets whose thumbnail has not been generated yet (or failed) show their
     // type icon rather than a blank frame.
     const [noThumb,setNoThumb]=useState<Set<number>>(new Set());
@@ -230,6 +235,21 @@ export default function FoldersPanel(p:Props){
         try{
             await json('/folders','POST',{name:name.trim(),parent_id:folderId,department_id:departmentId});
             p.onSuccess(t('folders.created'));
+            await reload();
+        }catch(e){p.onError(e instanceof Error?e.message:t('folders.create_failed'));}
+    };
+
+    /**
+     * Duplicate a folder tree: the master duplication F28 asked for.
+     * Folders travel with their project roles and context; assets do not.
+     */
+    const duplicateFolder=async(id:number)=>{
+        const node=byId.get(id);
+        const name=window.prompt(t('templates.duplicate_name'),node?`${node.name} (2)`:'');
+        if(!name?.trim())return;
+        try{
+            const r=await json(`/folders/${id}/duplicate`,'POST',{name:name.trim(),parent_id:node?.parent_id??null});
+            p.onSuccess((r as {message?:string}).message||t('folders.created'));
             await reload();
         }catch(e){p.onError(e instanceof Error?e.message:t('folders.create_failed'));}
     };
@@ -474,6 +494,7 @@ export default function FoldersPanel(p:Props){
                     {/* command bar */}
                     <div className="exp-command">
                         {isAdmin&&<button className="exp-cmd primary" onClick={createFolder}><FolderPlus size={15}/> {t('folders.new_folder')}</button>}
+                        {isAdmin&&<button className="exp-cmd" onClick={()=>setNewProject(true)}><FolderTree size={15}/> {t('folders.new_project')}</button>}
                         {p.canUpload&&<>
                             <button className="exp-cmd" onClick={()=>pickFiles('files')}><UploadCloud size={15}/> {t('folders.upload_files')}</button>
                             <button className="exp-cmd" onClick={()=>pickFiles('folder')}><FolderInput size={15}/> {t('folders.upload_folder')}</button>
@@ -766,6 +787,22 @@ export default function FoldersPanel(p:Props){
                 )}
             </div>
 
+            {newProject&&<NewProjectModal
+                parentId={folderId}
+                departmentId={departmentId}
+                onClose={()=>setNewProject(false)}
+                onError={p.onError}
+                onCreated={async msg=>{setNewProject(false);p.onSuccess(msg);await reload();}}
+            />}
+
+            {contextFor!==null&&<FolderContextModal
+                folderId={contextFor}
+                folderName={byId.get(contextFor)?.name||''}
+                onClose={()=>setContextFor(null)}
+                onError={p.onError}
+                onSaved={async msg=>{setContextFor(null);p.onSuccess(msg);await reload();}}
+            />}
+
             {/* hidden pickers: one for loose files, one for a whole folder */}
             <input ref={fileInput} type="file" multiple hidden onChange={e=>{queueUpload(e.target.files);e.currentTarget.value='';}}/>
             <input
@@ -789,6 +826,8 @@ export default function FoldersPanel(p:Props){
                         <button onClick={()=>{navigate(menu.folderId!);setMenu(null);}}><FolderOpen size={14}/> {t('folders.open')}</button>
                         {isAdmin&&<button onClick={()=>{setMenu(null);void renameFolder(menu.folderId!);}}><Pencil size={14}/> {t('folders.rename')}</button>}
                         {isAdmin&&<button onClick={()=>{setMenu(null);openPicker('move-folder',menu.folderId!);}}><FolderInput size={14}/> {t('folders.move_folder')}</button>}
+                        {isAdmin&&<button onClick={()=>{setMenu(null);void duplicateFolder(menu.folderId!);}}><CopyPlus size={14}/> {t('templates.duplicate')}</button>}
+                        {isAdmin&&<button onClick={()=>{const id=menu.folderId!;setMenu(null);setContextFor(id);}}><FolderTree size={14}/> {t('templates.context_title')}</button>}
                         {clipboard&&<button onClick={()=>{const target=menu.folderId!;setMenu(null);void pasteInto(target);}}>
                             <ClipboardPaste size={14}/> {t('folders.paste_into')}
                         </button>}

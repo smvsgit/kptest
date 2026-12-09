@@ -15,11 +15,13 @@ import { useT } from '../../i18n';
 type Credentials = {
     has_api_key: boolean; has_client_secret: boolean; signed_in: boolean;
     can_refresh: boolean; account: string | null; expires_at: string | null; expired: boolean;
+    // Which credential a call would use right now, when a provider holds both.
+    active_auth: 'api_key' | 'oauth2' | 'none';
 };
 
 export type AiProvider = {
     id: number; name: string; protocol: string; base_url: string; model: string | null;
-    auth_type: 'api_key' | 'oauth2' | 'none';
+    auth_type: 'api_key' | 'oauth2' | 'both' | 'none';
     oauth_authorize_url: string | null; oauth_token_url: string | null;
     oauth_client_id: string | null; oauth_scopes: string | null;
     is_active: boolean; timeout_seconds: number; usable: boolean;
@@ -120,20 +122,23 @@ export default function AiProvidersPanel() {
                             {p.usable ? <CheckCircle2 size={14} className="ai-ok" /> : <AlertTriangle size={14} className="ai-warn" />} {p.name}
                         </div>
                         <div className="setting-help">{p.protocol} · {p.model || t('ai.no_model')} · {p.base_url}</div>
-                        {p.auth_type === 'oauth2' && <div className="setting-help">
+                        {(p.auth_type === 'oauth2' || p.auth_type === 'both') && <div className="setting-help">
                             {p.credentials.signed_in
                                 ? t('ai.signed_in_as', { account: p.credentials.account || t('ai.account_unknown') })
                                 : t('ai.not_signed_in')}
                             {p.credentials.expired ? ' · ' + t('ai.token_expired') : ''}
                         </div>}
-                        {p.auth_type === 'api_key' && <div className="setting-help">
+                        {(p.auth_type === 'api_key' || p.auth_type === 'both') && <div className="setting-help">
                             <KeyRound size={11} /> {p.credentials.has_api_key ? t('ai.key_set') : t('ai.key_missing')}
+                        </div>}
+                        {p.auth_type === 'both' && <div className="setting-help">
+                            {t('ai.using_now', { which: t(p.credentials.active_auth === 'oauth2' ? 'ai.auth_oauth' : p.credentials.active_auth === 'api_key' ? 'ai.auth_key' : 'ai.key_missing') })}
                         </div>}
                         {p.last_error && <div className="setting-help ai-warn">{p.last_error}</div>}
                     </div>
                     <div className="ai-provider-actions">
                         <button className="btn btn-secondary" disabled={busy} onClick={() => test(p)}><PlugZap size={14} /> {t('ai.test')}</button>
-                        {p.auth_type === 'oauth2' && (p.credentials.signed_in
+                        {(p.auth_type === 'oauth2' || p.auth_type === 'both') && (p.credentials.signed_in
                             ? <button className="btn btn-secondary" disabled={busy} onClick={() => send(`/settings/ai/providers/${p.id}/connect`, 'DELETE')}><LogOut size={14} /> {t('ai.sign_out')}</button>
                             : <button className="btn btn-primary" disabled={busy} onClick={() => signIn(p)}><LogIn size={14} /> {t('ai.sign_in')}</button>)}
                         <button className="btn btn-secondary" disabled={busy} onClick={() => setDraft({ ...p })}>{t('common.edit')}</button>
@@ -171,6 +176,7 @@ export default function AiProvidersPanel() {
                         onChange={e => setDraft({ ...draft, auth_type: e.target.value as Draft['auth_type'] })}>
                         <option value="api_key">{t('ai.auth_key')}</option>
                         <option value="oauth2">{t('ai.auth_oauth')}</option>
+                        <option value="both">{t('ai.auth_both')}</option>
                         <option value="none">{t('ai.auth_none')}</option>
                     </select>
                 </div>
@@ -181,7 +187,7 @@ export default function AiProvidersPanel() {
                 </div>
             </div>
 
-            {draft.auth_type === 'api_key' && <div className="form-group">
+            {(draft.auth_type === 'api_key' || draft.auth_type === 'both') && <div className="form-group">
                 <label className="form-label">{t('ai.field_api_key')}</label>
                 <input className="form-input" type="password" autoComplete="new-password"
                     placeholder={draft.credentials?.has_api_key ? t('ai.key_kept') : ''}
@@ -189,7 +195,7 @@ export default function AiProvidersPanel() {
                 <div className="setting-help">{t('ai.key_help')}</div>
             </div>}
 
-            {draft.auth_type === 'oauth2' && <div className="ai-oauth-block">
+            {(draft.auth_type === 'oauth2' || draft.auth_type === 'both') && <div className="ai-oauth-block">
                 <div className="setting-help">{t('ai.oauth_help')}</div>
                 <div className="settings-grid">
                     {field('oauth_authorize_url', t('ai.field_authorize_url'), 'url')}

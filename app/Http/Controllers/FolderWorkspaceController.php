@@ -113,7 +113,7 @@ class FolderWorkspaceController extends Controller
                 'path' => $paths->pathOf($folder),
                 'parent_id' => $folder->parent_id ? (int) $folder->parent_id : null,
                 'description' => $folder->description,
-            ];
+            ] + app(\App\Services\FolderContextService::class)->describe($folder);
         }
 
         // Inside a folder, list what the folder holds. The folder itself has
@@ -507,6 +507,47 @@ class FolderWorkspaceController extends Controller
     }
 
     /** Every asset a move touches, and its destination, must sit in one department. */
+    /**
+     * Set what a folder contributes to the assets inside it (F29).
+     *
+     * This is the manual counterpart of what a template fills in: an existing
+     * tree can be told which project, stage or scene it is without being
+     * rebuilt. Nothing already uploaded is rewritten - inheritance is applied
+     * when an asset arrives, and quietly changing eight hundred descriptions
+     * because a folder was relabelled is not a thing anyone asked for.
+     */
+    public function updateContext(Request $request, MediaFolder $folder, AuditService $audit)
+    {
+        $this->assertCanOrganise($request);
+        $this->assertReachable($request, $folder);
+
+        $data = $request->validate([
+            'folder_role' => 'nullable|in:project,stage,scene',
+            'context' => 'nullable|array',
+        ]);
+
+        $context = [];
+        foreach ((array) ($data['context'] ?? []) as $key => $value) {
+            $key = strtolower((string) $key);
+            if (in_array($key, \App\Services\FolderContextService::KEYS, true) && trim((string) $value) !== '') {
+                $context[$key] = trim((string) $value);
+            }
+        }
+
+        $folder->update([
+            'folder_role' => $data['folder_role'] ?? null,
+            'context' => $context ?: null,
+        ]);
+
+        $audit->log($request, 'folder.context.updated', $folder, 'Folder project context updated.', [
+            'folder_role' => $folder->folder_role, 'context' => $context,
+        ]);
+
+        return response()->json([
+            'message' => __('messages.folder.context_updated'),
+        ] + app(\App\Services\FolderContextService::class)->describe($folder->fresh()));
+    }
+
     private function assertSameDepartment(Request $request, $files, ?MediaFolder $target): void
     {
         $user = $request->user();

@@ -1,5 +1,66 @@
 # Asset Library - Changelog
 
+## v20.03 - The Shape of a Project (2026-12-09)
+
+Two of the December findings that turned out to be one thing seen from both
+ends. F28 asked why every project was built folder by folder; F29 asked why an
+upload landed blank inside a tree that already knew exactly what it was.
+
+- **Folder templates (F28).** A template is the shape of a project, written
+  once. It is a tree of folders; a name may use `{year}`, `{project}`,
+  `{department}` and `{azure_id}`, and a node may **repeat over the scenes or
+  the stages**, so one row in the editor becomes the whole Scene group, with
+  `{scene}` and `{scene_number}` inside it.
+
+  A template node also says what the folder *is* - the project root, a stage,
+  a scene - and that is the part that matters beyond the folders themselves.
+
+  The preview runs on the server, through the same code that creates the
+  folders, so what an administrator reads before pressing the button is what
+  gets made. There is no second implementation to drift. Templates are
+  maintained in Settings by a Super Admin; running one is a folder action, so
+  it sits in the folder screen next to New folder, and it obeys the folder
+  rules - a template is not a way around the department boundary or the naming
+  convention.
+
+- **Master-tree duplication (F28).** A folder tree can be copied whole, with
+  the roles and the context its folders carry. **Folders travel; assets do
+  not.** Someone duplicating a master tree wants the shape, and copying three
+  thousand files because they wanted the shape would be a surprise nobody
+  asked for. Duplicating a folder into itself is refused rather than attempted.
+
+- **Project context travels down the tree (F29).** A folder can say what it
+  contributes to everything inside it: year, project, Azure ID, stage, scene.
+  Context resolves by walking from the asset's folder up to the root, merging
+  nearest-first, so a scene folder can refine what the project root said.
+
+  An upload inherits only what it was **not** told. Someone who typed a year
+  meant that year, and an inheritance that overwrites a deliberate answer is
+  worse than no inheritance at all. What the folder filled in comes back with
+  the upload and is recorded in the audit entry, so nobody has to wonder where
+  the year came from.
+
+  The upload gate reads the folder too. An upload into a project tree is no
+  longer refused for a year the folder already knows - which was the whole of
+  F29 from the upload end.
+
+  Trees built before templates existed are not left out: a top-level folder
+  whose name follows the 7 December convention is read for year, project and
+  Azure ID. That is a courtesy for existing trees, not the mechanism - the
+  review was explicit that name parsing is not a substitute for stored
+  context, and anything a template creates carries its context in the row. An
+  existing folder can also be told its context by hand, without being rebuilt.
+
+- **AI providers can hold a key and a browser sign-in at once.** Browser
+  sign-in and API key were exclusive; a provider can now be set to **both**.
+  The live sign-in is preferred, because it is the one an administrator
+  consciously granted and it can be revoked at the provider; the key is the
+  standing fallback, so a refresh that fails at two in the morning does not
+  take AI tagging down with it. A 401 that cannot be refreshed retries once
+  with the key.
+
+Full suite 534 tests, all passing.
+
 ## v20.02 - Three Dimensions, and Two Lists (2026-12-09)
 
 The remaining three findings of the 8 December retest that were code rather

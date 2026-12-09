@@ -5,6 +5,7 @@ import { Chart, ArcElement, Tooltip, Legend } from 'chart.js';
 import { Doughnut } from 'react-chartjs-2';
 import type { MetadataFieldDefinition, AiTaggingSettings, AiSearchSettings, AppVersion, Category, Department, User, Stats, FontAssignments, FontFamily, SearchSettings, MasterDataMap, MasterDataType, MetadataSettings, NotificationChannelSettings, NotificationEscalationSettings, RecycleBinItem, UploadSettings, SecurityAuthSettings, AccessMaturitySettings, BackupSettings, BackupRunRow, RestoreVerificationRow, BackupStatusSummary, ReadinessData, OrganizationUnit, PortalRole, UserGroup, NetworkPolicySummary, DepartmentStorage } from '../../types';
 import AiProvidersPanel from './AiProvidersPanel';
+import FolderTemplatesPanel from './FolderTemplatesPanel';
 import BackupSettingsPanel from './BackupSettingsPanel';
 import UatReadinessPanel from './UatReadinessPanel';
 import FeatureCompletionPanel from './FeatureCompletionPanel';
@@ -277,6 +278,8 @@ export default function SettingsPanel(p:Props){
 
   {tab==='metadata'&&isSuper&&<div style={{marginBottom:18}}><MetadataFieldsPanel fields={p.metadataFields} onSuccess={p.onSuccess} onError={p.onError}/></div>}
   {tab==='metadata'&&isSuper&&<div style={{marginBottom:18}}><AiProvidersPanel/></div>}
+  {/* Folder templates sit with metadata: a template is where a project's context comes from. */}
+  {tab==='metadata'&&isSuper&&<div style={{marginBottom:18}}><FolderTemplatesPanel/></div>}
   {tab==='metadata'&&isSuper&&<div className="settings-card" style={{marginBottom:18}}>
     <h2 className="settings-card-title"><Sparkles size={18}/> {t('settings.ai_tagging_title')}</h2>
     <Guide>{t('settings.ai_tagging_guide')}</Guide>

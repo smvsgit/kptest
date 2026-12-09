@@ -238,6 +238,23 @@ Route::middleware('auth')->group(function () {
     Route::post('/folders/{folder}/publish', [\App\Http\Controllers\FolderWorkspaceController::class, 'publish'])
         ->name('folders.publish')->middleware('role:super-admin,department-admin');
 
+    // Folder templates (F28): the generator, and duplicating a master tree.
+    // Maintaining a template is a Super Admin job; running one is a folder
+    // job, so it sits with the other folder-creating routes.
+    Route::get('/folders/templates/available', [\App\Http\Controllers\FolderTemplateController::class, 'available'])->name('folders.templates.available');
+    Route::post('/folders/templates/{folderTemplate}/preview', [\App\Http\Controllers\FolderTemplateController::class, 'preview'])->name('folders.templates.preview');
+    Route::post('/folders/templates/{folderTemplate}/apply', [\App\Http\Controllers\FolderTemplateController::class, 'apply'])
+        ->name('folders.templates.apply')->middleware('role:super-admin,department-admin');
+    Route::post('/folders/{folder}/duplicate', [\App\Http\Controllers\FolderTemplateController::class, 'duplicateFolder'])
+        ->name('folders.duplicate')->middleware('role:super-admin,department-admin');
+    Route::patch('/folders/{folder}/context', [\App\Http\Controllers\FolderWorkspaceController::class, 'updateContext'])
+        ->name('folders.context')->middleware('role:super-admin,department-admin');
+
+    Route::get('/settings/folder-templates', [\App\Http\Controllers\FolderTemplateController::class, 'index'])->name('settings.templates.index');
+    Route::post('/settings/folder-templates', [\App\Http\Controllers\FolderTemplateController::class, 'store'])->name('settings.templates.store');
+    Route::patch('/settings/folder-templates/{folderTemplate}', [\App\Http\Controllers\FolderTemplateController::class, 'update'])->name('settings.templates.update');
+    Route::delete('/settings/folder-templates/{folderTemplate}', [\App\Http\Controllers\FolderTemplateController::class, 'destroy'])->name('settings.templates.destroy');
+
     Route::post('/collections', [ContentOrganizationController::class, 'collectionStore'])->name('collections.store')->middleware('role:super-admin,department-admin');
     Route::patch('/collections/{collection}', [ContentOrganizationController::class, 'collectionUpdate'])->name('collections.update')->middleware('role:super-admin,department-admin');
     Route::delete('/collections/{collection}', [ContentOrganizationController::class, 'collectionDelete'])->name('collections.destroy')->middleware('role:super-admin,department-admin');

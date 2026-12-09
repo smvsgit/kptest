@@ -122,15 +122,27 @@ class MediaFileController extends Controller
             'uploaded_by'=>$request->user()?->id,'owner_user_id'=>$request->user()?->id,
         ]);
 
+        // What the folder knows, the asset now knows. A project tree says
+        // which project, stage and scene an upload belongs to; before this it
+        // was typed again on every file, or left blank. (Review F29.)
+        $inherited = app(\App\Services\FolderContextService::class)->applyTo($media);
+
         $this->syncRoleGrants($request, $media);
 
         ProcessMediaFile::dispatch($media->id);
         $audit->log($request, 'media.uploaded', $media, 'Media uploaded.', [
+            'inherited_from_folder' => $inherited ?: null,
             'name'=>$media->name,'size'=>$media->size,'type'=>$media->type,'department_id'=>$media->department_id,
             'category_id'=>$media->category_id,'access_policy'=>$media->access_policy,'source_type'=>$media->source_type,'visible_role_ids'=>$media->visibleToRoles()->pluck('portal_roles.id')->all(),
         ]);
 
-        return response()->json(['message' => __('messages.upload.succeeded'), 'id' => $media->id], 201);
+        return response()->json(array_filter([
+            'message' => __('messages.upload.succeeded'),
+            'id' => $media->id,
+            // What the folder filled in, so the upload tray can say so rather
+            // than leaving the user to wonder where the year came from.
+            'inherited' => $inherited ?: null,
+        ], fn ($value) => $value !== null), 201);
     }
 
     /**
@@ -245,8 +257,18 @@ class MediaFileController extends Controller
         // it does send are still checked, and the asset cannot leave draft
         // until it is fully described.
         if (! $request->boolean('defer_metadata')) {
+            // The destination folder answers first. An upload into a project
+            // tree should not be refused for a year the folder already knows;
+            // that was the whole of F29 seen from the upload end.
+            $values = $request->all();
+            if ($request->filled('folder_id')) {
+                $folder = MediaFolder::find((int) $request->input('folder_id'));
+                foreach (app(\App\Services\FolderContextService::class)->forFolder($folder) as $key => $value) {
+                    if (blank($values[$key] ?? null)) $values[$key] = $value;
+                }
+            }
             $missing = app(\App\Services\MetadataRequirementService::class)
-                ->missingFromValues($request->all(), $settings);
+                ->missingFromValues($values, $settings);
             if ($missing) abort(422, __('messages.upload.metadata_missing', ['fields' => implode(', ', $missing)]));
         }
         $min=(int)($settings['years_min'] ?? 1950); $max=(int)($settings['years_max'] ?? ((int)date('Y')+2));

@@ -197,6 +197,7 @@ return [
         'download_disabled' => 'Download access is disabled for this file.',
     ],
     'folder' => [
+        'context_updated' => 'Folder project context saved. Assets uploaded from now on inherit it.',
         'naming_advice' => 'Project roots follow the convention :pattern. This folder does not, which is allowed but worth checking.',
         'own_department_only' => 'You can only organise your own department.',
         'destination_department' => 'The destination folder is in another department.',
@@ -389,5 +390,24 @@ return [
     'mcp' => [
         'token_created' => 'Token created. Copy it now — it is not shown again.',
         'token_revoked' => 'Token revoked.',
+    ],
+    'template' => [
+        'empty' => 'A template needs at least one folder.',
+        'too_deep' => 'A template may not nest more than :max levels deep.',
+        'too_many' => 'A template may not describe more than :max folders.',
+        'node_invalid' => 'One of the folders in this template is not readable.',
+        'node_name' => 'Every folder in a template needs a name of 120 characters or fewer.',
+        'node_separator' => 'A template folder name is one folder, not a path.',
+        'node_role' => 'A folder role must be project, stage or scene.',
+        'node_repeat' => 'A repeat group must repeat over scenes or stages.',
+        'created' => 'Template saved.',
+        'updated' => 'Template updated.',
+        'deleted' => 'Template deleted. Folders already made from it are unchanged.',
+        'inactive' => 'This template is switched off.',
+        'no_department' => 'Choose the department this project belongs to.',
+        'wrong_department' => 'This template belongs to another department.',
+        'into_itself' => 'A folder cannot be duplicated into itself.',
+        'applied' => ':count folders created.',
+        'duplicated' => ':count folders copied. Assets were not copied.',
     ],
 ];

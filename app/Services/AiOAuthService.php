@@ -40,7 +40,7 @@ class AiOAuthService
      */
     public function authorizationUrl(AiProvider $provider, string $redirectUri): array
     {
-        if ($provider->auth_type !== 'oauth2') {
+        if (!$provider->usesOauth()) {
             throw new RuntimeException(__('messages.ai.not_oauth'));
         }
         foreach (['oauth_authorize_url', 'oauth_token_url', 'oauth_client_id'] as $field) {
@@ -101,7 +101,7 @@ class AiOAuthService
     public function refresh(AiProvider $provider): bool
     {
         $refreshToken = $provider->credentials()['refresh_token'] ?? '';
-        if ($provider->auth_type !== 'oauth2' || $refreshToken === '') return false;
+        if (!$provider->usesOauth() || $refreshToken === '') return false;
 
         try {
             $response = Http::asForm()->acceptJson()->timeout(20)->post($provider->oauth_token_url, array_filter([
