@@ -35,6 +35,10 @@ class AppServiceProvider extends ServiceProvider
         // Resolving a folder's project context walks the ancestor chain, and
         // a bulk upload asks about the same folder for every file.
         $this->app->scoped(\App\Services\FolderContextService::class);
+        // Workspace rules and share lookups are asked about repeatedly within
+        // one request - a grid of five hundred rows asks once per row.
+        $this->app->scoped(\App\Services\WorkspaceService::class);
+        $this->app->scoped(\App\Services\SharingService::class);
     }
 
     /**

@@ -362,7 +362,7 @@ class DashboardController extends Controller
 
     public function simulateRole(Request $request)
     {
-        $request->validate(['role' => 'required|in:super-admin,department-admin,department-operator,viewer']);
+        $request->validate(['role' => ['required', \Illuminate\Validation\Rule::in(\App\Models\PortalRole::BASE_ROLES)]]);
         session(['simulated_role' => $request->role]);
         return back();
     }

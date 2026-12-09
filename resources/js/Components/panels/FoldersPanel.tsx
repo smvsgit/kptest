@@ -3,7 +3,7 @@ import {
     ArrowLeft, ArrowRight, ArrowUp, RotateCw, Search, FolderPlus, UploadCloud, Pencil, Trash2,
     FolderInput, Tag, Globe2, ChevronRight, ChevronDown, Folder, FolderOpen, Image as ImageIcon,
     Video, Music, FileText, LayoutGrid, List, Columns3, X, Loader2,
-    Download, Copy, Scissors, ClipboardPaste, Eye, FolderTree, CopyPlus,
+    Download, Copy, Scissors, ClipboardPaste, Eye, FolderTree, CopyPlus, Share2,
 } from 'lucide-react';
 import type { MetadataFieldDefinition, AiTaggingState, AccessPolicy, Category, MasterDataMap, MetadataSettings, UploadSettings, User, VisibilityRole } from '../../types';
 import { formatBytes } from '../../format';
@@ -13,6 +13,7 @@ import FolderInspector from '../media/FolderInspector';
 import FolderPickerModal from '../modals/FolderPickerModal';
 import NewProjectModal from '../modals/NewProjectModal';
 import FolderContextModal from '../modals/FolderContextModal';
+import ShareModal from '../modals/ShareModal';
 
 export interface FolderNode {
     id:number; parent_id:number|null; name:string; description:string|null;
@@ -88,6 +89,8 @@ export default function FoldersPanel(p:Props){
     // The template generator and the project-context editor (F28/F29).
     const [newProject,setNewProject]=useState(false);
     const [contextFor,setContextFor]=useState<number|null>(null);
+    // Explicit sharing (F26): a folder or one asset.
+    const [sharing,setSharing]=useState<{type:'file'|'folder';id:number;title:string}|null>(null);
     // Assets whose thumbnail has not been generated yet (or failed) show their
     // type icon rather than a blank frame.
     const [noThumb,setNoThumb]=useState<Set<number>>(new Set());
@@ -795,6 +798,14 @@ export default function FoldersPanel(p:Props){
                 onCreated={async msg=>{setNewProject(false);p.onSuccess(msg);await reload();}}
             />}
 
+            {sharing&&<ShareModal
+                type={sharing.type}
+                id={sharing.id}
+                title={sharing.title}
+                onClose={()=>setSharing(null)}
+                onError={p.onError}
+            />}
+
             {contextFor!==null&&<FolderContextModal
                 folderId={contextFor}
                 folderName={byId.get(contextFor)?.name||''}
@@ -828,6 +839,7 @@ export default function FoldersPanel(p:Props){
                         {isAdmin&&<button onClick={()=>{setMenu(null);openPicker('move-folder',menu.folderId!);}}><FolderInput size={14}/> {t('folders.move_folder')}</button>}
                         {isAdmin&&<button onClick={()=>{setMenu(null);void duplicateFolder(menu.folderId!);}}><CopyPlus size={14}/> {t('templates.duplicate')}</button>}
                         {isAdmin&&<button onClick={()=>{const id=menu.folderId!;setMenu(null);setContextFor(id);}}><FolderTree size={14}/> {t('templates.context_title')}</button>}
+                        {isAdmin&&<button onClick={()=>{const id=menu.folderId!;const name=byId.get(id)?.name||'';setMenu(null);setSharing({type:'folder',id,title:name});}}><Share2 size={14}/> {t('sharing.share')}</button>}
                         {clipboard&&<button onClick={()=>{const target=menu.folderId!;setMenu(null);void pasteInto(target);}}>
                             <ClipboardPaste size={14}/> {t('folders.paste_into')}
                         </button>}
@@ -856,6 +868,7 @@ export default function FoldersPanel(p:Props){
                         <button onClick={()=>{setMenu(null);void renameFile(menu.fileId!);}}><Pencil size={14}/> {t('folders.rename')}</button>
                         <button onClick={()=>{setInspector('metadata');setMenu(null);}}><Tag size={14}/> {selected.size>1?t('folders.describe_selection',{count:selected.size}):t('folders.describe_one')}</button>
                         <button onClick={()=>{setMenu(null);void moveSelection(null);}}><ArrowUp size={14}/> {t('folders.move_to_root')}</button>
+                        <button onClick={()=>{const id=menu.fileId!;const name=files.find(f=>f.id===id)?.name||'';setMenu(null);setSharing({type:'file',id,title:name});}}><Share2 size={14}/> {t('sharing.share')}</button>
                         <hr/>
                         <button className="danger" onClick={()=>{setMenu(null);void deleteFiles(selected.size?[...selected]:[menu.fileId!]);}}>
                             <Trash2 size={14}/> {selected.size>1?t('folders.delete_selection',{count:selected.size}):t('folders.delete')}

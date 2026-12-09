@@ -9,7 +9,7 @@ class Department extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'is_active', 'is_system'];
+    protected $fillable = ['name', 'is_active', 'is_system', 'workspace_id'];
 
     protected function casts(): array
     {
@@ -19,6 +19,7 @@ class Department extends Model
         ];
     }
 
+    public function workspace(){return $this->belongsTo(Workspace::class);}
     public function users(){return $this->hasMany(User::class);}
     public function organizationUnits(){return $this->hasMany(OrganizationUnit::class);}
     public function mediaFiles(){return $this->hasMany(MediaFile::class);}

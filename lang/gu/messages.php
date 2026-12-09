@@ -401,4 +401,22 @@ return [
         'applied' => ':count ફોલ્ડર બન્યાં.',
         'duplicated' => ':count ફોલ્ડરની નકલ થઈ. એસેટની નકલ થઈ નથી.',
     ],
+
+    'workspace' => [
+        'created' => 'Workspace બન્યું.',
+        'updated' => 'Workspace સુધાર્યું.',
+        'deleted' => 'Workspace કાઢી નાખ્યું.',
+        'default_stays' => 'મૂળભૂત workspace કાઢી શકાતું નથી.',
+        'has_departments' => 'આ workspace કાઢતા પહેલાં એના વિભાગો બીજે ખસેડો.',
+        'department_assigned' => 'વિભાગ આ workspace માં ખસેડ્યો.',
+        'member_added' => 'Workspace સભ્યપદ સાચવ્યું.',
+        'member_removed' => 'Workspace સભ્યપદ કાઢ્યું.',
+    ],
+
+    'share' => [
+        'granted' => 'શેર કર્યું.',
+        'revoked' => 'શેર કાઢ્યું.',
+        'one_recipient' => 'એક વ્યક્તિ કે એક જૂથ સાથે શેર કરો, બંને સાથે નહીં.',
+        'not_yours' => 'જેની પાસે આ એસેટની જવાબદારી હોય એ જ શેર કરી શકે.',
+    ],
 ];

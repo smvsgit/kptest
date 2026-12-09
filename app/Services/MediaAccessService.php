@@ -6,6 +6,8 @@ use App\Models\ApprovalDelegation;
 use App\Models\MediaAccessRequest;
 use App\Models\MediaFile;
 use App\Models\SystemSetting;
+use App\Services\SharingService;
+use App\Services\WorkspaceService;
 use App\Services\FolderPathService;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,9 +18,21 @@ class MediaAccessService
     public function applyVisibility(Builder $query, User $user): Builder
     {
         if ($user->role === 'super-admin') return $query;
-        $roleId = $user->effectivePortalRoleId();
 
-        return $query->where(function (Builder $q) use ($user, $roleId) {
+        $sharing = app(SharingService::class);
+
+        // An external member starts with nothing - not "nothing private",
+        // nothing. Only what has been shared reaches them. (Review F26.)
+        if (app(WorkspaceService::class)->isExternal($user)) {
+            return $sharing->constrainToShares($query, $user);
+        }
+
+        $roleId = $user->effectivePortalRoleId();
+        $sharedFiles = $sharing->sharedFileIds($user);
+        $sharedFolders = $sharing->sharedFolderIds($user);
+        $denied = $sharing->deniedFileIds($user);
+
+        return $query->where(function (Builder $q) use ($user, $roleId, $sharing, $sharedFiles, $sharedFolders) {
             $q->whereIn('access_policy', ['public', 'protected']);
             if ($user->department_id) {
                 $q->orWhere(fn (Builder $private) => $private->where('access_policy', 'private')->where('department_id', $user->department_id));
@@ -28,7 +42,23 @@ class MediaAccessService
             if ($roleId) {
                 $q->orWhereHas('visibleToRoles', fn ($r) => $r->where('portal_roles.id', $roleId)->where('portal_roles.is_active', true));
             }
+            // So does a share, which is the same kind of statement made about
+            // one person rather than about a role.
+            $sharing->shareBranch($q, $sharedFiles, $sharedFolders);
+        })->when($denied, function (Builder $q, array $ids) use ($user) {
+            // Only where the share was the reason it would have been visible.
+            // A colleague in the owning department does not lose sight of an
+            // asset because somebody cancelled their folder share.
+            $q->where(fn (Builder $inner) => $inner->whereNotIn('id', $ids)
+                ->orWhereIn('access_policy', ['public', 'protected'])
+                ->orWhere('department_id', $user->department_id));
         });
+    }
+
+    /** What an explicit share says about this asset for this person. */
+    private function sharePermission(MediaFile $media, User $user): string
+    {
+        return app(SharingService::class)->permissionFor($user, $media);
     }
 
     /** Does this user hold a role the asset was explicitly granted to? */
@@ -48,6 +78,13 @@ class MediaAccessService
     {
         if (($user->status ?? 'active') !== 'active') return false;
         if ($user->role === 'super-admin') return true;
+
+        $share = $this->sharePermission($media, $user);
+        if ($share !== 'none') return true;
+
+        // Default-deny for an external member: no share, nothing to see.
+        if (app(WorkspaceService::class)->isExternal($user)) return false;
+
         if ($media->access_policy !== 'private') return true;
         return $this->sameDepartment($media, $user) || $this->hasRoleGrant($media, $user);
     }
@@ -73,6 +110,9 @@ class MediaAccessService
     {
         if (!$this->canSeeMetadata($media, $user)) return false;
         if ($this->hasCustodyOf($media, $user)) return true;
+        // A share is an explicit decision about this person and this asset,
+        // so it stands on its own without an access request.
+        if ($this->sharePermission($media, $user) !== 'none') return true;
         // An explicit role grant authorises the content itself, which is what
         // distinguishes it from merely being able to see the record exists.
         if ($this->hasRoleGrant($media, $user)) return true;
@@ -87,6 +127,10 @@ class MediaAccessService
     {
         if (!$media->download_allowed || !$this->canSeeMetadata($media, $user)) return false;
         if ($this->hasCustodyOf($media, $user)) return true;
+        // Viewing and downloading are granted separately, so a view share
+        // does not quietly become a download.
+        if ($this->sharePermission($media, $user) === 'download') return true;
+        if (app(WorkspaceService::class)->isExternal($user)) return false;
         if ($this->hasRoleGrant($media, $user)) return true;
         if ($media->access_policy === 'public') return true;
         if ($media->access_policy === 'private') return $this->sameDepartment($media, $user);
@@ -96,6 +140,10 @@ class MediaAccessService
     public function canRequest(MediaFile $media, User $user): bool
     {
         if (($user->status ?? 'active') !== 'active' || $media->access_policy !== 'protected') return false;
+        // An external member has no request route. They are shared with, by
+        // someone who decided to; that is the whole of their access.
+        if (app(WorkspaceService::class)->isExternal($user)) return false;
+        if ($this->sharePermission($media, $user) === 'download') return false;
         // Custodians and granted roles already have access, so they have
         // nothing to request.
         if ($this->hasCustodyOf($media, $user) || $this->hasRoleGrant($media, $user)) return false;
@@ -129,6 +177,9 @@ class MediaAccessService
             'access_request_status'=>$latest?->status,'access_request_level'=>$latest?->access_level,'access_expires_at'=>$approved?->expires_at?->toIso8601String(),
             'temporary_download_url'=>$this->temporaryDownloadUrl($media,$user),
             'can_manage_lifecycle'=>$this->canManageLifecycle($media,$user),'can_archive'=>$this->canArchive($media,$user),
+            // Where the access came from, so a screen can say "shared with
+            // you" instead of leaving someone to guess.
+            'share_permission'=>$this->sharePermission($media,$user),
             'folder_id'=>$media->folder_id?(int)$media->folder_id:null,
             'folder_path'=>app(FolderPathService::class)->pathById($media->folder_id?(int)$media->folder_id:null),
             'watermark_enabled_effective'=>$this->watermarkEnabled($media,$user),'watermark_text'=>SystemSetting::valueFor('watermark.settings',['text'=>config('branding.portal_name')])['text']??config('branding.portal_name'),

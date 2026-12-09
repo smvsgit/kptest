@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\MasterDataValue;
 use App\Models\MediaFile;
 use App\Models\SystemSetting;
+use App\Services\WorkspaceService;
 
 /**
  * The mandatory-metadata rule, in one place.
@@ -41,11 +42,24 @@ class MetadataRequirementService
         return SystemSetting::valueFor('metadata.settings', []);
     }
 
-    /** The fields an administrator has made mandatory. */
-    public function requiredFields(?array $settings = null): array
+    /**
+     * The fields an administrator has made mandatory.
+     *
+     * A workspace may require a different set; that is one of the things the
+     * December review meant by independent schemas (F25). Pass the department
+     * an asset belongs to and its workspace answers first; leave it out and
+     * the system-wide list applies, which is what a portal with one workspace
+     * has always done.
+     */
+    public function requiredFields(?array $settings = null, ?int $departmentId = null): array
     {
         $settings ??= $this->settings();
         $required = $settings['required_fields'] ?? [];
+
+        if ($departmentId !== null) {
+            $required = app(WorkspaceService::class)->requiredFields($departmentId, $required);
+        }
+
         if (($settings['person_required'] ?? false) && !in_array('person_id', $required, true)) {
             $required[] = 'person_id';
         }
@@ -53,10 +67,10 @@ class MetadataRequirementService
     }
 
     /** Human labels for the required fields an array of values does not fill. */
-    public function missingFromValues(array $values, ?array $settings = null): array
+    public function missingFromValues(array $values, ?array $settings = null, ?int $departmentId = null): array
     {
         $missing = [];
-        foreach ($this->requiredFields($settings) as $field) {
+        foreach ($this->requiredFields($settings, $departmentId) as $field) {
             if (blank($values[$field] ?? null)) $missing[] = isset(self::LABELS[$field]) ? __(self::LABELS[$field]) : $field;
         }
         return $missing;
@@ -65,9 +79,10 @@ class MetadataRequirementService
     /** Human labels for what a stored asset is still missing. */
     public function missingFor(MediaFile $media, ?array $settings = null): array
     {
+        $departmentId = $media->department_id ? (int) $media->department_id : null;
         $values = [];
-        foreach ($this->requiredFields($settings) as $field) $values[$field] = $media->{$field};
-        return $this->missingFromValues($values, $settings);
+        foreach ($this->requiredFields($settings, $departmentId) as $field) $values[$field] = $media->{$field};
+        return $this->missingFromValues($values, $settings, $departmentId);
     }
 
     /** Which required field is backed by which master list. */

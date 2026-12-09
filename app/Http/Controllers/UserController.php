@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserController extends Controller
 {
-    private const ROLES=['super-admin','department-admin','department-operator','viewer'];
+    private const ROLES=\App\Models\PortalRole::BASE_ROLES;
 
     public function store(Request $request, AuditService $audit)
     {

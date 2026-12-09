@@ -410,4 +410,22 @@ return [
         'applied' => ':count folders created.',
         'duplicated' => ':count folders copied. Assets were not copied.',
     ],
+
+    'workspace' => [
+        'created' => 'Workspace created.',
+        'updated' => 'Workspace updated.',
+        'deleted' => 'Workspace deleted.',
+        'default_stays' => 'The default workspace cannot be deleted.',
+        'has_departments' => 'Move its departments somewhere else before deleting this workspace.',
+        'department_assigned' => 'Department moved into this workspace.',
+        'member_added' => 'Workspace membership saved.',
+        'member_removed' => 'Workspace membership removed.',
+    ],
+
+    'share' => [
+        'granted' => 'Shared.',
+        'revoked' => 'Share removed.',
+        'one_recipient' => 'Share with one person or one group, not both.',
+        'not_yours' => 'Only someone who holds this asset can share it.',
+    ],
 ];

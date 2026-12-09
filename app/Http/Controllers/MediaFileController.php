@@ -261,14 +261,18 @@ class MediaFileController extends Controller
             // tree should not be refused for a year the folder already knows;
             // that was the whole of F29 seen from the upload end.
             $values = $request->all();
+            $departmentId = $request->user()?->department_id;
             if ($request->filled('folder_id')) {
                 $folder = MediaFolder::find((int) $request->input('folder_id'));
+                $departmentId = $folder?->department_id ?? $departmentId;
                 foreach (app(\App\Services\FolderContextService::class)->forFolder($folder) as $key => $value) {
                     if (blank($values[$key] ?? null)) $values[$key] = $value;
                 }
             }
+            // The workspace that will own the asset decides which fields are
+            // required, not the one the uploader happens to sit in. (F25.)
             $missing = app(\App\Services\MetadataRequirementService::class)
-                ->missingFromValues($values, $settings);
+                ->missingFromValues($values, $settings, $departmentId ? (int) $departmentId : null);
             if ($missing) abort(422, __('messages.upload.metadata_missing', ['fields' => implode(', ', $missing)]));
         }
         $min=(int)($settings['years_min'] ?? 1950); $max=(int)($settings['years_max'] ?? ((int)date('Y')+2));

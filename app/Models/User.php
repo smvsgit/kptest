@@ -127,6 +127,11 @@ class User extends Authenticatable
             if (array_key_exists($page, $pages)) return (bool) $pages[$page];
         }
 
+        // An external member has no console of their own: the library screen
+        // and the guide, and nothing else. There is no request route for them
+        // either - they are shared with. (Review F26.)
+        if ($this->role === 'external-member') return in_array($page, ['browse', 'guide'], true);
+
         return match ($page) {
             'upload' => $this->canUpload(),
             'access' => true,

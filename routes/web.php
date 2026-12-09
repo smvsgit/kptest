@@ -250,6 +250,23 @@ Route::middleware('auth')->group(function () {
     Route::patch('/folders/{folder}/context', [\App\Http\Controllers\FolderWorkspaceController::class, 'updateContext'])
         ->name('folders.context')->middleware('role:super-admin,department-admin');
 
+    // Explicit sharing (F26). Who may share is decided in the controller:
+    // it is a custody decision, not a role one.
+    Route::get('/shares/recipients', [\App\Http\Controllers\MediaShareController::class, 'recipients'])->name('shares.recipients');
+    Route::get('/shares/with-me', [\App\Http\Controllers\MediaShareController::class, 'sharedWithMe'])->name('shares.with-me');
+    Route::get('/shares/{type}/{id}', [\App\Http\Controllers\MediaShareController::class, 'index'])->whereIn('type', ['file', 'folder'])->name('shares.index');
+    Route::post('/shares/{type}/{id}', [\App\Http\Controllers\MediaShareController::class, 'store'])->whereIn('type', ['file', 'folder'])->name('shares.store');
+    Route::delete('/shares/{mediaShare}', [\App\Http\Controllers\MediaShareController::class, 'destroy'])->name('shares.destroy');
+
+    // Workspaces (F25). Super Admin only; the controller enforces it.
+    Route::get('/settings/workspaces', [\App\Http\Controllers\WorkspaceController::class, 'index'])->name('settings.workspaces.index');
+    Route::post('/settings/workspaces', [\App\Http\Controllers\WorkspaceController::class, 'store'])->name('settings.workspaces.store');
+    Route::patch('/settings/workspaces/{workspace}', [\App\Http\Controllers\WorkspaceController::class, 'update'])->name('settings.workspaces.update');
+    Route::delete('/settings/workspaces/{workspace}', [\App\Http\Controllers\WorkspaceController::class, 'destroy'])->name('settings.workspaces.destroy');
+    Route::post('/settings/workspaces/{workspace}/departments', [\App\Http\Controllers\WorkspaceController::class, 'assignDepartment'])->name('settings.workspaces.departments');
+    Route::post('/settings/workspaces/{workspace}/members', [\App\Http\Controllers\WorkspaceController::class, 'addMember'])->name('settings.workspaces.members.add');
+    Route::delete('/settings/workspaces/{workspace}/members/{user}', [\App\Http\Controllers\WorkspaceController::class, 'removeMember'])->name('settings.workspaces.members.remove');
+
     Route::get('/settings/folder-templates', [\App\Http\Controllers\FolderTemplateController::class, 'index'])->name('settings.templates.index');
     Route::post('/settings/folder-templates', [\App\Http\Controllers\FolderTemplateController::class, 'store'])->name('settings.templates.store');
     Route::patch('/settings/folder-templates/{folderTemplate}', [\App\Http\Controllers\FolderTemplateController::class, 'update'])->name('settings.templates.update');

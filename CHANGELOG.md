@@ -1,5 +1,72 @@
 # Asset Library - Changelog
 
+## v20.04 - Workspaces, and Who May See (2026-12-09)
+
+F25 and F26: the workspace architecture, and the Member / External Member
+semantics with explicit sharing.
+
+- **Workspaces (F25).** A workspace is a set of departments with its own
+  rules. A workspace owns departments, and everything else reaches its
+  workspace through one - an asset's workspace is its department's, a
+  person's is their department's. There is deliberately no second hierarchy,
+  because two hierarchies can disagree about which rule applies and there is
+  no good way to decide which one is right.
+
+  A workspace may answer six questions for itself: required metadata fields,
+  the search vocabulary, which AI provider it uses, how long the Recycle Bin
+  keeps an item, which connectors it may use, and the access policy a new
+  asset starts with. **Anything it does not answer falls back to the
+  portal-wide setting**, which is what makes the upgrade invisible: one
+  workspace that sets nothing behaves exactly as the portal always has, and a
+  second workspace starts by inheriting rather than by being empty.
+
+  The purge now measures each asset against its own workspace rather than
+  against one global number, and a workspace that keeps things for ninety
+  days keeps them for ninety days even where the portal default is thirty.
+  Upload equally: the workspace that will *own* the asset decides which
+  fields are required, not the one the uploader happens to sit in.
+
+  Membership is separate from the portal role. A Department Admin may be an
+  ordinary member of a workspace they do not run.
+
+- **Member and External Member (F26).** The role picker still offered the
+  four roles of v01.00. Member is added as the extension names it - it is
+  what Viewer has always been - and Viewer is left in place, because existing
+  accounts carry it and renaming a role out from under people is how audit
+  history stops matching the people in it.
+
+  **External Member is a subtraction.** An external member reaches nothing by
+  department, nothing by policy and nothing by request. Only what has been
+  explicitly shared with them. They have no access-request route at all: they
+  are shared with, by someone who decided to, and that is the whole of their
+  access.
+
+  The four base roles were written out in **four separate places** - the role
+  picker, the user endpoint, the role management endpoint and the XLSX import
+  - which is why the picker could be out of date while the rest of the portal
+  moved on. There is one list now.
+
+- **Explicit sharing (F26).** A share names one file or one folder, and one
+  registered person or one group of them. There is no share-by-link, because
+  the portal has no way to audit what it cannot name.
+
+  The rules, in full: a folder share reaches everything inside it, however
+  deep; the nearest share wins, so a share on a file beats a share on its
+  folder and a folder beats its parent; at the same distance the most
+  generous wins, because being in two groups must never take access away;
+  and **'nothing' is a real permission** - it is how a folder share is
+  cancelled for one file inside it, which is clearer than asking someone to
+  restructure their folders around a sharing decision.
+
+  A share is not a policy change. Public / Protected / Private still say what
+  the library as a whole may see, and the asset is untouched by being shared.
+  Viewing and downloading are granted separately, so a view share never
+  quietly becomes a download. Sharing is a custody decision, so only a Super
+  Admin, the owning department's admin, or the asset's uploader or owner may
+  make one.
+
+Full suite 553 tests, all passing.
+
 ## v20.03 - The Shape of a Project (2026-12-09)
 
 Two of the December findings that turned out to be one thing seen from both
