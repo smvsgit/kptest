@@ -300,6 +300,79 @@ class AiProviderTest extends TestCase
 
     // --------------------------------------------------------- who may do it
 
+    // ------------------------------------------- a key and a sign-in at once
+
+    /**
+     * A provider may hold both credentials.
+     *
+     * Several services offer either, and an organisation that has signed in
+     * through the browser still wants the key as a standing fallback. The
+     * sign-in is preferred because it is the one an administrator
+     * consciously granted and it can be revoked at the provider.
+     */
+    public function test_a_provider_with_both_credentials_prefers_the_sign_in(): void
+    {
+        Http::fake(['*' => Http::response(['choices' => [['message' => ['content' => 'ready']]]], 200)]);
+
+        $provider = $this->provider(
+            ['auth_type' => 'both', 'oauth_expires_at' => now()->addHour()],
+            ['api_key' => 'secret-key', 'access_token' => 'live-token'],
+        );
+
+        $this->assertSame('oauth2', $provider->activeAuth());
+        app(AiProviderClient::class)->ask($provider, 'be brief', 'hello');
+
+        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer live-token'));
+    }
+
+    public function test_a_provider_with_both_falls_back_to_the_key_when_the_sign_in_is_gone(): void
+    {
+        $provider = $this->provider(['auth_type' => 'both'], ['api_key' => 'secret-key']);
+
+        $this->assertSame('api_key', $provider->activeAuth());
+        $this->assertTrue($provider->isUsable());
+    }
+
+    /**
+     * The point of holding both: a refusal that cannot be refreshed is not
+     * an outage. One retry with the key, and only then an error.
+     */
+    public function test_a_refused_sign_in_retries_once_with_the_key(): void
+    {
+        $attempts = 0;
+        Http::fake(function ($request) use (&$attempts) {
+            $attempts++;
+
+            return $request->hasHeader('Authorization', 'Bearer dead-token')
+                ? Http::response(['error' => 'invalid_token'], 401)
+                : Http::response(['choices' => [['message' => ['content' => 'ready']]]], 200);
+        });
+
+        $provider = $this->provider(
+            // No refresh token, so the refresh cannot rescue it.
+            ['auth_type' => 'both', 'oauth_expires_at' => now()->addHour()],
+            ['api_key' => 'secret-key', 'access_token' => 'dead-token'],
+        );
+
+        $result = app(AiProviderClient::class)->ask($provider, 'be brief', 'hello');
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('ready', $result['text']);
+        $this->assertSame(2, $attempts);
+    }
+
+    public function test_both_needs_its_oauth_urls_like_oauth_does(): void
+    {
+        $this->actingAs($this->superAdmin())
+            ->postJson('/settings/ai/providers', [
+                'name' => 'Half configured', 'protocol' => 'openai-chat',
+                'base_url' => 'https://ai.example.test/v1', 'model' => 'house-1',
+                'auth_type' => 'both', 'is_active' => true, 'timeout_seconds' => 20,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['oauth_authorize_url', 'oauth_token_url', 'oauth_client_id']);
+    }
+
     public function test_an_operator_cannot_administer_providers(): void
     {
         $provider = $this->provider();
