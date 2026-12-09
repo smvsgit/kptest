@@ -34,7 +34,7 @@ export default class PanelErrorBoundary extends Component<Props,State> {
     }
 
     componentDidCatch(error:Error,info:ErrorInfo) {
-        console.error(`[Karyalay Portal] ${this.props.panelName} panel render failed`,error,info);
+        console.error(`[Asset Library] ${this.props.panelName} panel render failed`,error,info);
     }
 
     componentDidUpdate(prevProps:Props) {

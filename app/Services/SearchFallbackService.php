@@ -81,6 +81,45 @@ class SearchFallbackService
      * Runs against an already visibility-scoped query, so it can never widen
      * what the signed-in user is allowed to see.
      */
+    /**
+     * The text half of a library search, applied to an already-scoped query.
+     *
+     * Both the library screen and the MCP server call this. The 8 December
+     * review found them disagreeing: a tag-only query and a Gujarati alias
+     * each returned assets in Browse and nothing at all through an agent,
+     * because MCP matched only name and description (review F06). Parity is
+     * not a thing to remember to keep - it is this method being the only
+     * answer to "what does a search match".
+     */
+    public function applyTo(Builder $query, string $search, ?array $settings = null): Builder
+    {
+        $search = trim($search);
+        if ($search === '') return $query;
+
+        $settings = $settings ?? $this->settings();
+        $terms = $this->expandTerms($search, $settings);
+        $fuzzyIds = $this->fuzzyEnabled($settings) ? $this->fuzzyIds($query, $terms) : [];
+
+        return $query->where(function (Builder $q) use ($terms, $fuzzyIds) {
+            foreach ($terms as $term) {
+                // A term the user typed is data, not pattern: % and _ are literal.
+                $like = '%'.addcslashes((string) $term, '%_\\').'%';
+                $q->orWhere('name', 'like', $like)
+                    ->orWhere('tags', 'like', $like)
+                    ->orWhere('description', 'like', $like)
+                    ->orWhereHas('category', fn ($r) => $r->where('name', 'like', $like))
+                    ->orWhereHas('subcategory', fn ($r) => $r->where('name', 'like', $like))
+                    ->orWhereHas('event', fn ($r) => $r->where('name', 'like', $like))
+                    ->orWhereHas('person', fn ($r) => $r->where('name', 'like', $like))
+                    ->orWhereHas('city', fn ($r) => $r->where('name', 'like', $like))
+                    ->orWhereHas('mandir', fn ($r) => $r->where('name', 'like', $like))
+                    ->orWhereHas('language', fn ($r) => $r->where('name', 'like', $like))
+                    ->orWhereHas('uploader', fn ($r) => $r->where('name', 'like', $like));
+            }
+            if ($fuzzyIds) $q->orWhereIn('media_files.id', $fuzzyIds);
+        });
+    }
+
     public function fuzzyIds(Builder $scopedQuery, array $terms): array
     {
         $terms = array_values(array_filter($terms, fn ($t) => $this->typoBudget((string) $t) > 0));

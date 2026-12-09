@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AiProvider;
 use App\Models\SystemSetting;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -30,6 +31,7 @@ class AiSearchService
         'endpoint' => '',
         'model' => '',
         'api_key' => '',
+        'provider_id' => null,
         'timeout_seconds' => 6,
         'max_terms' => 6,
         'instructions' => 'You expand search queries for an archive of Hindu satsang media: events, mandirs, people, dates and places. Reply with search terms only, comma separated, no sentences.',
@@ -43,10 +45,39 @@ class AiSearchService
     /** Configured and switched on. The query still has to ask for it. */
     public function available(): bool
     {
+        if (!($this->settings()['enabled'] ?? false)) return false;
+
+        $provider = $this->provider();
+
+        return $provider !== null && $provider->isUsable();
+    }
+
+    /**
+     * The AI service this feature is pointed at. Either one of the configured
+     * providers, or the older per-feature endpoint read as an unsaved one, so
+     * there is a single request path either way.
+     */
+    public function provider(): ?AiProvider
+    {
         $settings = $this->settings();
-        return (bool) ($settings['enabled'] ?? false)
-            && trim((string) ($settings['endpoint'] ?? '')) !== ''
-            && trim((string) ($settings['model'] ?? '')) !== '';
+
+        if ($id = (int) ($settings['provider_id'] ?? 0)) {
+            return AiProvider::find($id);
+        }
+
+        if (trim((string) ($settings['endpoint'] ?? '')) === '' || trim((string) ($settings['model'] ?? '')) === '') {
+            return null;
+        }
+
+        $legacy = new AiProvider([
+            'name' => 'inline', 'protocol' => 'openai-chat',
+            'base_url' => (string) $settings['endpoint'], 'model' => (string) $settings['model'],
+            'auth_type' => trim((string) ($settings['api_key'] ?? '')) !== '' ? 'api_key' : 'none',
+            'is_active' => true, 'timeout_seconds' => max(1, (int) ($settings['timeout_seconds'] ?: 6)),
+        ]);
+        if ($key = trim((string) ($settings['api_key'] ?? ''))) $legacy->putCredentials(['api_key' => $key]);
+
+        return $legacy;
     }
 
     /**
@@ -69,26 +100,19 @@ class AiSearchService
         }
 
         $settings = $this->settings();
-        $timeout = max(1, min(30, (int) ($settings['timeout_seconds'] ?: 6)));
+
+        $result = app(AiProviderClient::class)->ask(
+            $this->provider(),
+            (string) ($settings['instructions'] ?: self::DEFAULTS['instructions']),
+            $query
+        );
 
         try {
-            $request = Http::acceptJson()->timeout($timeout);
-            if ($key = trim((string) ($settings['api_key'] ?? ''))) {
-                $request = $request->withToken($key);
-            }
-            $response = $request->post(rtrim((string) $settings['endpoint'], '/'), [
-                'model' => $settings['model'],
-                'messages' => [
-                    ['role' => 'system', 'content' => (string) ($settings['instructions'] ?: self::DEFAULTS['instructions'])],
-                    ['role' => 'user', 'content' => $query],
-                ],
-            ]);
-
-            if (!$response->successful()) {
-                return ['terms' => [], 'used' => false, 'note' => __('messages.search.ai_refused', ['status' => $response->status()])];
+            if (!$result['ok']) {
+                return ['terms' => [], 'used' => false, 'note' => $result['note']];
             }
 
-            $terms = $this->termsFrom($response->json(), (int) ($settings['max_terms'] ?: 6), $query);
+            $terms = $this->termsFrom($result['text'], (int) ($settings['max_terms'] ?: 6), $query);
             if (!$terms) {
                 return ['terms' => [], 'used' => false, 'note' => __('messages.search.ai_no_terms')];
             }
@@ -107,13 +131,13 @@ class AiSearchService
      */
     private function termsFrom(mixed $payload, int $max, string $query): array
     {
-        $text = data_get($payload, 'choices.0.message.content')
-            ?? data_get($payload, 'choices.0.text')
-            ?? data_get($payload, 'content.0.text')
-            ?? data_get($payload, 'terms')
-            ?? '';
+        $text = $payload;
         if (is_array($text)) $text = implode(',', array_filter($text, 'is_string'));
         if (!is_string($text)) return [];
+        if (($decoded = json_decode($text, true)) && is_array($decoded)) {
+            $decoded = $decoded['terms'] ?? $decoded;
+            if (is_array($decoded)) $text = implode(',', array_filter($decoded, 'is_string'));
+        }
 
         $seen = [mb_strtolower($query) => true];
         $out = [];

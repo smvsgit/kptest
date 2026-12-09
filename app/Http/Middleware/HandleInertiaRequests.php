@@ -66,7 +66,7 @@ class HandleInertiaRequests extends Middleware
         $locales = app(LocaleResolver::class);
         $branding = $locales->branding();
 
-        $portalName = trim((string) ($branding['portal_name'] ?? '')) ?: 'Karyalay Portal';
+        $portalName = trim((string) ($branding['portal_name'] ?? '')) ?: config('branding.portal_name');
         $loginText = trim((string) ($branding['login_text'] ?? '')) ?: 'Secure office media and document portal';
         $defaultLanguage = $locales->defaultLanguage();
         $locale = app()->getLocale();

@@ -52,7 +52,7 @@ class UserGuideController extends Controller
         abort_unless(is_file($path) && is_readable($path), 404, __('messages.guide.document_unavailable'));
         $audit->log($request, 'user-guide.document.downloaded', null, 'Full User Guide Word document downloaded.', ['allowed_pages' => $allowed]);
 
-        return response()->download($path, 'Karyalay_Portal_User_Guide_v16.00.docx', [
+        return response()->download($path, str_replace(' ','_',config('branding.portal_name')).'_User_Guide_v16.00.docx', [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'X-Content-Type-Options' => 'nosniff',
         ]);

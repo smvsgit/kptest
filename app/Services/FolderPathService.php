@@ -18,6 +18,12 @@ class FolderPathService
     /** A path deeper than this is almost certainly a mistake, and would make the tree unusable. */
     public const MAX_DEPTH = 12;
 
+    /** folder id => assembled path, for this request. */
+    private array $paths = [];
+
+    /** folder id => the row, read at most once. */
+    private array $nodes = [];
+
     /**
      * Resolve a relative path to the folder that should hold the file,
      * creating any missing folders along the way.
@@ -79,6 +85,45 @@ class FolderPathService
             if (count($names) > self::MAX_DEPTH) break;
         }
         return implode(' / ', $names);
+    }
+
+    /**
+     * The same path from an id, for a file that only carries folder_id.
+     *
+     * Every asset in a listing wants this, and walking parent-by-parent for
+     * each one is how a grid of twenty-four files turns into a hundred
+     * queries. One row per folder is read at most once per request, and the
+     * assembled paths are kept too, so a folder full of files costs one walk.
+     *
+     * The binding is scoped, so "per request" is what it says.
+     */
+    public function pathById(?int $folderId): ?string
+    {
+        if (!$folderId) return null;
+        if (array_key_exists($folderId, $this->paths)) return $this->paths[$folderId];
+
+        $names = [];
+        $id = $folderId;
+        for ($depth = 0; $id && $depth <= self::MAX_DEPTH; $depth++) {
+            $node = $this->node($id);
+            if (!$node) break;
+            array_unshift($names, $node->name);
+            $id = $node->parent_id ? (int) $node->parent_id : null;
+        }
+
+        return $this->paths[$folderId] = $names ? implode(' / ', $names) : null;
+    }
+
+    private function node(int $id): ?MediaFolder
+    {
+        if (!array_key_exists($id, $this->nodes)) {
+            $this->nodes[$id] = MediaFolder::query()
+                ->withoutGlobalScopes()
+                ->select(['id', 'name', 'parent_id'])
+                ->find($id);
+        }
+
+        return $this->nodes[$id];
     }
 
     /**

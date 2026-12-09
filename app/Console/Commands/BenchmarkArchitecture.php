@@ -89,7 +89,7 @@ class BenchmarkArchitecture extends Command
         $this->results['measured_at'] = now()->toIso8601String();
         $this->results['environment'] = $this->environment();
         $this->line('');
-        $this->info('Karyalay Portal - architecture benchmark (review F10)');
+        $this->info(config('branding.portal_name').' - architecture benchmark (review F10)');
         $this->table(['Environment', ''], collect($this->results['environment'])->map(
             fn ($v, $k) => [$k, is_bool($v) ? ($v ? 'yes' : 'no') : (string) $v]
         )->values()->all());

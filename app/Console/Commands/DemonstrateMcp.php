@@ -84,7 +84,7 @@ class DemonstrateMcp extends Command
         }
 
         $this->line('');
-        $this->info('Karyalay Portal - the F06 demonstration');
+        $this->info(config('branding.portal_name').' - the F06 demonstration');
         $this->table(['', ''], [
             ['Endpoint', $this->endpoint],
             ['Transport', 'JSON-RPC 2.0 over HTTP POST'],

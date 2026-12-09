@@ -17,7 +17,7 @@ import '@fontsource/roboto/400.css';
 import '@fontsource/roboto/600.css';
 import type { BrandingSettings, SharedAppearance } from './types';
 
-let portalName = 'Karyalay Portal';
+let portalName = 'SMVS Asset Library';
 
 function applyAppearance(appearance?: SharedAppearance) {
     if (!appearance) return;
@@ -46,7 +46,7 @@ function applyAppearance(appearance?: SharedAppearance) {
 function applySharedUi(props: Record<string, unknown>) {
     const branding = props.branding as BrandingSettings | undefined;
     const locale = typeof props.locale === 'string' ? props.locale : branding?.default_language || 'en';
-    portalName = branding?.portal_name?.trim() || 'Karyalay Portal';
+    portalName = branding?.portal_name?.trim() || 'SMVS Asset Library';
     document.documentElement.lang = locale;
     document.title = portalName;
     applyAppearance(props.appearance as SharedAppearance | undefined);

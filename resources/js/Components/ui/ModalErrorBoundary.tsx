@@ -45,7 +45,7 @@ export default class ModalErrorBoundary extends Component<Props, State> {
     }
 
     componentDidCatch(error: Error, info: ErrorInfo) {
-        console.error('[Karyalay Portal] dialog failed to render', this.props.titleKey, error, info);
+        console.error('[Asset Library] dialog failed to render', this.props.titleKey, error, info);
     }
 
     render() {

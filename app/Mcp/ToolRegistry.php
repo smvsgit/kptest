@@ -29,11 +29,11 @@ final class ToolRegistry
             [
                 'name' => 'search_files',
                 'title' => 'Search files',
-                'description' => 'Search the media library. Returns assets the caller is allowed to see, with their folder path. Filter by text, type, department, category, year, event, person, city, mandir, language, status or folder.',
+                'description' => 'Search the media library, exactly as the library screen does: text is matched against the asset name, its tags, its description and the names of its category, sub-category, event, person, city, mandir, language and uploader, with the configured synonyms, aliases and typo tolerance applied. Returns assets the caller is allowed to see, with their folder path. Filter by text, type, department, category, year, event, person, city, mandir, language, status or folder.',
                 'method' => 'searchFiles',
                 'writes' => false,
                 'schema' => ['type' => 'object', 'properties' => [
-                    'query' => self::str('Words to look for in the name or description.'),
+                    'query' => self::str('Words to look for in the name, tags, description or related master names.'),
                     'type' => ['type' => 'string', 'enum' => ['image', 'video', 'audio', 'document']],
                     'department_id' => self::int('Limit to one department.'),
                     'folder_id' => self::int('Limit to one folder.'),
@@ -160,6 +160,51 @@ final class ToolRegistry
                     'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
                     'folder_id' => self::int('Destination. Omit to move to the department root.'),
                 ]],
+            ],
+
+            // ------------------------------------------------- publication
+            [
+                'name' => 'publish_files',
+                'title' => 'Publish or unpublish assets',
+                'description' => 'Activate drafts so they appear in the library, or set access policy and download permission. An asset still missing a required metadata field is not activated: it comes back under "skipped" with the fields it needs, exactly as the folder screen reports it. Super Admin or Department Admin only.',
+                'method' => 'publishFiles',
+                'writes' => true,
+                'schema' => ['type' => 'object', 'required' => ['file_ids'], 'properties' => [
+                    'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
+                    'asset_status' => ['type' => 'string', 'enum' => ['draft', 'active'], 'description' => 'active publishes it to the library.'],
+                    'access_policy' => ['type' => 'string', 'enum' => ['public', 'protected', 'private']],
+                    'download_allowed' => ['type' => 'boolean'],
+                ]],
+            ],
+
+            // --------------------------------------------- the Recycle Bin
+            [
+                'name' => 'trash_files',
+                'title' => 'Move assets to the Recycle Bin',
+                'description' => 'Soft-delete assets. They leave the library, stay recoverable and can be restored with restore_files. Nothing here purges anything permanently. Super Admin or Department Admin only.',
+                'method' => 'trashFiles',
+                'writes' => true,
+                'schema' => ['type' => 'object', 'required' => ['file_ids'], 'properties' => [
+                    'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
+                ]],
+            ],
+            [
+                'name' => 'restore_files',
+                'title' => 'Restore assets from the Recycle Bin',
+                'description' => 'Bring soft-deleted assets back with their id, folder, metadata, tags and version history intact. This is the Recycle Bin, not version restoration - restore_file_version is a different operation.',
+                'method' => 'restoreFiles',
+                'writes' => true,
+                'schema' => ['type' => 'object', 'required' => ['file_ids'], 'properties' => [
+                    'file_ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
+                ]],
+            ],
+            [
+                'name' => 'list_departments',
+                'title' => 'List workspaces',
+                'description' => 'The departments this caller can see, so an agent can find where to work instead of being given an id. Outside Super Admin that is the one department they belong to.',
+                'method' => 'listDepartments',
+                'writes' => false,
+                'schema' => ['type' => 'object', 'properties' => (object) []],
             ],
 
             // ------------------------------------------ version replacement

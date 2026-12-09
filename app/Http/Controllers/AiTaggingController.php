@@ -46,6 +46,7 @@ class AiTaggingController extends Controller
     {
         $data = $request->validate([
             'enabled' => 'required|boolean',
+            'provider_id' => 'nullable|integer|exists:ai_providers,id',
             'endpoint' => 'nullable|url|max:500',
             'model' => 'nullable|string|max:120',
             'api_key' => 'nullable|string|max:300',
@@ -58,7 +59,8 @@ class AiTaggingController extends Controller
         if (trim((string) ($data['api_key'] ?? '')) === '') {
             $data['api_key'] = $current['api_key'] ?? '';
         }
-        if ($data['enabled'] && (trim((string) $data['endpoint']) === '' || trim((string) $data['model']) === '')) {
+        if ($data['enabled'] && !($data['provider_id'] ?? null)
+            && (trim((string) $data['endpoint']) === '' || trim((string) $data['model']) === '')) {
             return back()->withErrors(['endpoint' => __('messages.tagging.needs_endpoint')]);
         }
 

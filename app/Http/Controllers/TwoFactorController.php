@@ -21,7 +21,7 @@ class TwoFactorController extends Controller
 
         $secret = $totp->generateSecret();
         $request->session()->put('2fa_setup_secret', $secret);
-        $issuer = SystemSetting::valueFor('security.two_factor', ['issuer' => 'Karyalay Portal'])['issuer'] ?? 'Karyalay Portal';
+        $issuer = SystemSetting::valueFor('security.two_factor', ['issuer' => config('branding.portal_name')])['issuer'] ?? config('branding.portal_name');
 
         return response()->json([
             'secret' => $secret,

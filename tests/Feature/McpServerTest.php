@@ -166,7 +166,7 @@ class McpServerTest extends TestCase
 
         $this->assertSame('2.0', $response->json('jsonrpc'));
         $this->assertNotEmpty($response->json('result.protocolVersion'));
-        $this->assertSame('karyalay-portal', $response->json('result.serverInfo.name'));
+        $this->assertSame(config('branding.slug'), $response->json('result.serverInfo.name'));
         $this->assertStringContainsString($user->name, (string) $response->json('result.instructions'));
     }
 

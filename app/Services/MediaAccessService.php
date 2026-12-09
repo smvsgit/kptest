@@ -6,6 +6,7 @@ use App\Models\ApprovalDelegation;
 use App\Models\MediaAccessRequest;
 use App\Models\MediaFile;
 use App\Models\SystemSetting;
+use App\Services\FolderPathService;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\URL;
@@ -128,7 +129,9 @@ class MediaAccessService
             'access_request_status'=>$latest?->status,'access_request_level'=>$latest?->access_level,'access_expires_at'=>$approved?->expires_at?->toIso8601String(),
             'temporary_download_url'=>$this->temporaryDownloadUrl($media,$user),
             'can_manage_lifecycle'=>$this->canManageLifecycle($media,$user),'can_archive'=>$this->canArchive($media,$user),
-            'watermark_enabled_effective'=>$this->watermarkEnabled($media,$user),'watermark_text'=>SystemSetting::valueFor('watermark.settings',['text'=>'Karyalay Portal'])['text']??'Karyalay Portal',
+            'folder_id'=>$media->folder_id?(int)$media->folder_id:null,
+            'folder_path'=>app(FolderPathService::class)->pathById($media->folder_id?(int)$media->folder_id:null),
+            'watermark_enabled_effective'=>$this->watermarkEnabled($media,$user),'watermark_text'=>SystemSetting::valueFor('watermark.settings',['text'=>config('branding.portal_name')])['text']??config('branding.portal_name'),
         ];
     }
 

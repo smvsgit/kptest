@@ -1,4 +1,96 @@
-# Karyalay Portal - Changelog
+# Asset Library - Changelog
+
+## v20.01 - What the Retest Found (2026-12-09)
+
+The 8 December external retest of the deployed v20.00 portal raised 44 findings.
+Ten of them were defects in this codebase rather than configuration, missing
+evidence or work nobody has started. These are those ten.
+
+- **The portal is called Asset Library now (F41).** The organisation settled the
+  name on 9 December: **Asset Library** as the product, **SMVS Asset Library** as
+  the organisation branding, with a department beside it as workspace context -
+  "Multimedia - Asset Library" - rather than part of the name. The retest found
+  the login page calling itself one thing and the header another, and the cause
+  was worth fixing properly: the browser title read `APP_NAME` while every other
+  screen read the branding setting, and the old name was written out in fifteen
+  separate files. There is one fallback now, in `config/branding.php`, the title
+  and the header read the same value, and a test fails if the old name reappears
+  anywhere in the source. Nothing was renamed that anyone depends on: the URL,
+  the MCP endpoint, its `X-Karyalay-Token` header, logical IDs, links,
+  permissions, version history and audit records are all untouched.
+- **The upload tray no longer eats the Bulk Edit button (F14).** At 854x690 the
+  completed transfer tray sat over the modal footer and swallowed the click on
+  Apply Bulk Changes; collapsing it did not help, only closing it. The tray was
+  at a higher layer than dialogs. It is ambient status, not a dialog, so it now
+  sits above the page and below anything modal - and the layer order is written
+  down in the stylesheet and asserted in a test, because this is the second time
+  this tray has covered something.
+- **File Details says where the asset actually is (F24).** An asset found
+  through search gave no clue which folder held it. There is now a full readable
+  path and an Open containing folder action, and going there is an ordinary
+  visit, so Back returns to the search that found it. Assembling that path for
+  every asset in a listing could have been a hundred queries a page; the folder
+  service memoises per request instead.
+- **An agent now searches the way the library does (F06).** A tag query and a
+  Gujarati alias each found assets in Browse and returned nothing at all through
+  MCP, because the agent's search matched only name and description. Both now
+  call one method that defines what a search matches - name, tags, description,
+  the related master names, the configured synonyms and aliases and typo
+  tolerance. Parity is not something to remember to maintain; it is that method
+  being the only answer.
+- **MCP enforces the contract it publishes (F07).** Discovery has always
+  declared which arguments each tool requires and nothing checked, so calling
+  `get_file` without `file_id` reached PHP and came back as
+  `Undefined array key "file_id"`. Required arguments are validated before
+  dispatch now, for every tool, and the caller gets a field error rather than an
+  internal warning.
+- **A PDF opens in the portal (F21).** The endpoint always returned a real PDF;
+  the modal showed a document icon and a link to a new tab. It renders in the
+  pane now, using the browser's own viewer - nothing new shipped to the client -
+  with the link kept as the fallback where there is no viewer.
+- **A restored file is named for the version it becomes (F22).** Restoring
+  version 1 correctly creates a new version 3, but the file was still called
+  `_V1`, so the library, the download and an agent all disagreed with the
+  portal. Where a name follows the `YYYY_AzureTicketNumber_AssetName_V#`
+  convention the suffix now says which version it is. A name that does not
+  follow the convention is left exactly as it is.
+- **An agent can finish the job it starts (F44).** MCP uploads land as drafts,
+  as browser uploads do, and the fifteen-tool contract had no way to activate
+  one - so Upload -> Describe -> Publish stopped halfway for an agent. There are
+  nineteen tools now: `publish_files`, `trash_files`, `restore_files` and
+  `list_departments`. Publishing refuses an asset that is missing a required
+  field and reports which, exactly as the folder screen does. Nothing exposed
+  over MCP purges anything permanently, and a test enforces that.
+- **The Recycle Bin has a retention period (F32).** It kept everything for ever,
+  because `retention_days` shipped as 0. The extension asks for thirty days
+  under organisation control and Management approved it on 9 December, so a new
+  installation gets thirty days and an existing one is moved to it once. An
+  administrator can change it in Settings, 0 included, which switches automatic
+  purging off again. The audit trail still has no approved period and still
+  prunes nothing.
+- **Whichever AI service the organisation chooses (F09, F10).** AI tagging and
+  optional AI search each shipped with their own endpoint, model and API key,
+  which meant one service per feature, the key sitting in a settings row as
+  plain JSON, and no way to change provider without retyping everything. Both
+  were found switched off with nothing filled in, and that is the right default
+  - but it should be possible to fill in. Providers are now their own thing in
+  Settings: add as many as you like, point each feature at one. Nothing is built
+  in and no provider is preferred. Two request shapes cover nearly everything in
+  use - OpenAI chat completions (which Azure OpenAI, Groq, Together, OpenRouter,
+  Ollama, vLLM and most gateways also speak) and Anthropic messages. Authorise
+  with an API key, or **sign in through the browser**, the way an editor signs
+  you in: the administrator approves on the page of the provider, the portal
+  never sees a password, and the token refreshes itself. That is standard OAuth
+  2.0 with PKCE, so it works wherever a provider offers it. Several AI services
+  issue API keys and do not offer OAuth at all; for those the key is the
+  supported path, and the portal supports both so the choice stays with whoever
+  is configuring it. Every credential - key, client secret, token - is stored
+  encrypted and never comes back out to a screen.
+
+Both features still stay off until someone configures them, and nothing is sent
+anywhere until a provider is added and a feature is pointed at it.
+
+The suite is 498 tests, from 473.
 
 ## v20.00 - The Move to DB01 (2026-12-07)
 

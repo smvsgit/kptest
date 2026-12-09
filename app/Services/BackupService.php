@@ -92,7 +92,7 @@ class BackupService
                 'payload_base64'=>base64_encode($compressed),
             ],JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
             $encrypted=Crypt::encryptString($envelope);
-            $filename='karyalay-portal-'.now()->format('Ymd-His').'-'.$run->id.'.kpbackup';
+            $filename=config('branding.slug').'-'.now()->format('Ymd-His').'-'.$run->id.'.kpbackup';
             $storagePath=$this->writeBackupFile($settings,$filename,$encrypted);
             $sha=hash('sha256',$encrypted);
             $size=strlen($encrypted);
@@ -111,7 +111,7 @@ class BackupService
         } catch (\Throwable $e) {
             $run->forceFill(['status'=>'failed','completed_at'=>now(),'error'=>mb_substr($e->getMessage(),0,4000)])->save();
             $this->audit->logSystem('backup.failed',$run,'Portal backup failed.',['error'=>$run->error],$trigger==='manual'?'system':'scheduler');
-            $this->alertAdmins('backup_failed','Backup failed','Karyalay Portal backup failed: '.$run->error,['backup_run_id'=>$run->id]);
+            $this->alertAdmins('backup_failed','Backup failed',config('branding.portal_name').' backup failed: '.$run->error,['backup_run_id'=>$run->id]);
             throw $e;
         }
     }
@@ -134,7 +134,7 @@ class BackupService
             ]);
             $run->forceFill(['verified_at'=>$passed?now():null])->save();
             $this->audit->logSystem($passed?'backup.verified':'backup.verification-failed',$run,$passed?'Backup integrity verified.':'Backup integrity verification failed.',$result,'system');
-            if(!$passed)$this->alertAdmins('backup_failed','Backup verification failed','A Karyalay Portal backup failed integrity verification.',['backup_run_id'=>$run->id]);
+            if(!$passed)$this->alertAdmins('backup_failed','Backup verification failed','A '.config('branding.portal_name').' backup failed integrity verification.',['backup_run_id'=>$run->id]);
             return $verification;
         } catch(\Throwable $e) {
             $run->forceFill(['verified_at'=>null])->saveQuietly();

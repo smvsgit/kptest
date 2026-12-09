@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AiProvider;
 use App\Models\MediaFile;
 use App\Models\SystemSetting;
 use Illuminate\Support\Facades\Http;
@@ -35,6 +36,7 @@ class AiTaggingService
         'endpoint' => '',
         'model' => '',
         'api_key' => '',
+        'provider_id' => null,
         'timeout_seconds' => 20,
         'max_tags' => 8,
         'instructions' => 'Suggest short search tags for this photograph from a Hindu satsang archive: what is happening, who or what is shown, the kind of occasion, and the setting. Reply with tags only, comma separated, lower case, no sentences.',
@@ -47,10 +49,41 @@ class AiTaggingService
 
     public function available(): bool
     {
+        if (!($this->settings()['enabled'] ?? false)) return false;
+
+        $provider = $this->provider();
+
+        return $provider !== null && $provider->isUsable();
+    }
+
+    /**
+     * The AI service this feature is pointed at.
+     *
+     * An administrator picks one of the configured providers. Where the older
+     * per-feature endpoint and model are still filled in instead, they are
+     * read as an unsaved provider so there is only ever one request path.
+     */
+    public function provider(): ?AiProvider
+    {
         $settings = $this->settings();
-        return (bool) ($settings['enabled'] ?? false)
-            && trim((string) ($settings['endpoint'] ?? '')) !== ''
-            && trim((string) ($settings['model'] ?? '')) !== '';
+
+        if ($id = (int) ($settings['provider_id'] ?? 0)) {
+            return AiProvider::find($id);
+        }
+
+        if (trim((string) ($settings['endpoint'] ?? '')) === '' || trim((string) ($settings['model'] ?? '')) === '') {
+            return null;
+        }
+
+        $legacy = new AiProvider([
+            'name' => 'inline', 'protocol' => 'openai-chat',
+            'base_url' => (string) $settings['endpoint'], 'model' => (string) $settings['model'],
+            'auth_type' => trim((string) ($settings['api_key'] ?? '')) !== '' ? 'api_key' : 'none',
+            'is_active' => true, 'timeout_seconds' => (int) ($settings['timeout_seconds'] ?: 20),
+        ]);
+        if ($key = trim((string) ($settings['api_key'] ?? ''))) $legacy->putCredentials(['api_key' => $key]);
+
+        return $legacy;
     }
 
     public function supports(MediaFile $media): bool
@@ -80,29 +113,22 @@ class AiTaggingService
         }
 
         $settings = $this->settings();
-        $timeout = max(5, min(60, (int) ($settings['timeout_seconds'] ?: 20)));
+
+        // One place knows how to talk to a provider, so a configured provider
+        // row and the older inline endpoint reach the same code.
+        $result = app(AiProviderClient::class)->ask(
+            $this->provider(),
+            (string) ($settings['instructions'] ?: self::DEFAULTS['instructions']),
+            (string) $media->name,
+            $image
+        );
 
         try {
-            $request = Http::acceptJson()->timeout($timeout);
-            if ($key = trim((string) ($settings['api_key'] ?? ''))) {
-                $request = $request->withToken($key);
-            }
-            $response = $request->post(rtrim((string) $settings['endpoint'], '/'), [
-                'model' => $settings['model'],
-                'messages' => [
-                    ['role' => 'system', 'content' => (string) ($settings['instructions'] ?: self::DEFAULTS['instructions'])],
-                    ['role' => 'user', 'content' => [
-                        ['type' => 'text', 'text' => $media->name],
-                        ['type' => 'image_url', 'image_url' => ['url' => $image]],
-                    ]],
-                ],
-            ]);
-
-            if (!$response->successful()) {
-                return ['tags' => [], 'used' => false, 'note' => __('messages.tagging.refused', ['status' => $response->status()])];
+            if (!$result['ok']) {
+                return ['tags' => [], 'used' => false, 'note' => $result['note']];
             }
 
-            $tags = $this->tagsFrom($response->json(), (int) ($settings['max_tags'] ?: 8), $media->tags ?? []);
+            $tags = $this->tagsFrom($result['text'], (int) ($settings['max_tags'] ?: 8), $media->tags ?? []);
             if (!$tags) {
                 return ['tags' => [], 'used' => false, 'note' => __('messages.tagging.nothing_new')];
             }
@@ -134,12 +160,15 @@ class AiTaggingService
      */
     private function tagsFrom(mixed $payload, int $max, array $existing): array
     {
-        $text = data_get($payload, 'choices.0.message.content')
-            ?? data_get($payload, 'content.0.text')
-            ?? data_get($payload, 'tags')
-            ?? '';
+        // The reply as words. A provider that answers with a JSON array of
+        // tags instead of a sentence is still read.
+        $text = $payload;
         if (is_array($text)) $text = implode(',', array_filter($text, 'is_string'));
         if (!is_string($text)) return [];
+        if (($decoded = json_decode($text, true)) && is_array($decoded)) {
+            $decoded = $decoded['tags'] ?? $decoded;
+            if (is_array($decoded)) $text = implode(',', array_filter($decoded, 'is_string'));
+        }
 
         $seen = [];
         foreach ($existing as $tag) $seen[mb_strtolower(trim((string) $tag))] = true;

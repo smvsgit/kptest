@@ -3,7 +3,7 @@ import { usePage } from '@inertiajs/react';
 import type { BrandingSettings, SharedProps } from './types';
 
 const fallback: BrandingSettings = {
-    portal_name: 'Karyalay Portal',
+    portal_name: 'SMVS Asset Library',
     login_text: 'Secure office media and document portal',
     default_language: 'en',
     logo_path: null,

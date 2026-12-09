@@ -151,8 +151,8 @@ class UserGuideService
         ));
 
         return '<!doctype html><html lang="gu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            .'<title>કાર્યાલય પોર્ટલ - User Guide Manual</title><style>'.$style.'</style></head><body><div class="guide-document">'
-            .'<div class="guide-cover"><h1>કાર્યાલય પોર્ટલ - User Guide Manual</h1><p><strong>Application Release:</strong> v'.e(config('version.current')).'</p>'
+            .'<title>'.e(config('branding.portal_name')).' - User Guide Manual</title><style>'.$style.'</style></head><body><div class="guide-document">'
+            .'<div class="guide-cover"><h1>'.e(config('branding.portal_name')).' - User Guide Manual</h1><p><strong>Application Release:</strong> v'.e(config('version.current')).'</p>'
             .'<p><strong>Authorized view:</strong> '.count($pages).' of '.self::TOTAL_PAGES.' logical pages.</p></div>'
             .$body.'</div></body></html>';
     }

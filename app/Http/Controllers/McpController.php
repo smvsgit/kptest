@@ -74,10 +74,10 @@ class McpController extends Controller
             'protocolVersion' => self::PROTOCOL,
             'capabilities' => ['tools' => ['listChanged' => false]],
             'serverInfo' => [
-                'name' => 'karyalay-portal',
+                'name' => config('branding.slug'),
                 // The portal's own name as the administrator set it, not the
                 // framework's APP_NAME, which a client would show verbatim.
-                'title' => trim((string) (app(\App\Services\LocaleResolver::class)->branding()['portal_name'] ?? '')) ?: 'Karyalay Portal',
+                'title' => trim((string) (app(\App\Services\LocaleResolver::class)->branding()['portal_name'] ?? '')) ?: config('branding.portal_name'),
                 'version' => (string) config('version.current', 'dev'),
             ],
             // Not part of the specification, but it is the first thing anyone
@@ -112,21 +112,60 @@ class McpController extends Controller
         $tool = ToolRegistry::find($name);
         if (!$tool) throw new JsonRpcError('No such tool: '.$name, -32602);
 
+        $arguments = (array) ($params['arguments'] ?? []);
+
+        if ($missing = $this->missingArguments($tool, $arguments)) {
+            return $this->refuse(
+                count($missing) === 1
+                    ? 'Required argument missing: '.$missing[0].'.'
+                    : 'Required arguments missing: '.implode(', ', $missing).'.'
+            );
+        }
+
         try {
-            $result = $tools->{$tool['method']}((array) ($params['arguments'] ?? []));
+            $result = $tools->{$tool['method']}($arguments);
         } catch (Throwable $e) {
             // A refusal is the portal answering, not the server failing, so it
             // comes back as a tool error the model can read and act on.
-            return [
-                'isError' => true,
-                'content' => [['type' => 'text', 'text' => $e->getMessage()]],
-            ];
+            return $this->refuse($e->getMessage());
         }
 
         return [
             'isError' => false,
             'content' => [['type' => 'text', 'text' => json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]],
             'structuredContent' => $result,
+        ];
+    }
+
+    /**
+     * The arguments the tool declared it needs and did not get.
+     *
+     * Discovery has always published a `required` list; nothing checked it
+     * before dispatch, so calling get_file without file_id reached PHP and
+     * came back as `Undefined array key "file_id"` - an internal warning
+     * rather than a field error (review F07). The contract is enforced where
+     * it is published.
+     *
+     * @return array<int,string>
+     */
+    private function missingArguments(array $tool, array $arguments): array
+    {
+        $required = (array) ($tool['schema']['required'] ?? []);
+
+        return array_values(array_filter(
+            $required,
+            fn ($field) => !array_key_exists($field, $arguments)
+                || $arguments[$field] === null
+                || $arguments[$field] === ''
+                || $arguments[$field] === []
+        ));
+    }
+
+    private function refuse(string $message): array
+    {
+        return [
+            'isError' => true,
+            'content' => [['type' => 'text', 'text' => $message]],
         ];
     }
 }

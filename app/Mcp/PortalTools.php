@@ -154,9 +154,14 @@ class PortalTools
             if (filled($args[$field] ?? null)) $query->where($field, $args[$field]);
         }
         if (filled($args['folder_id'] ?? null)) $query->where('folder_id', (int) $args['folder_id']);
+        // The same matching the library screen does - name, tags, description,
+        // the related master names, the administrator's synonyms and aliases
+        // and typo tolerance. Matching only name and description here is what
+        // made a tag query and a Gujarati alias return nothing to an agent
+        // while Browse found them (review F06).
         if (filled($args['query'] ?? null)) {
-            $term = '%'.str_replace('%', '\%', trim((string) $args['query'])).'%';
-            $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('description', 'like', $term));
+            app(\App\Services\SearchFallbackService::class)
+                ->applyTo($query, (string) $args['query']);
         }
 
         $limit = max(1, min(100, (int) ($args['limit'] ?? 25)));
@@ -371,6 +376,144 @@ class PortalTools
         $folder->delete();
 
         return ['deleted' => true];
+    }
+
+    /**
+     * Publishing, which an agent could not do at all.
+     *
+     * MCP uploads land as drafts, exactly as browser uploads do, and the
+     * fifteen-tool contract had no way to activate one - so the Upload ->
+     * Describe -> Publish workflow stopped halfway for an agent (review F44).
+     * This is the same operation the folder screen performs, including the
+     * refusal: an asset missing a required field is reported, not published.
+     */
+    public function publishFiles(array $args): array
+    {
+        $this->assertRole(['super-admin', 'department-admin']);
+
+        $files = $this->ownFiles($args);
+        $updates = [];
+        foreach (['asset_status', 'access_policy', 'download_allowed'] as $field) {
+            if (array_key_exists($field, $args) && $args[$field] !== null) $updates[$field] = $args[$field];
+        }
+        if (isset($updates['asset_status']) && !in_array($updates['asset_status'], ['draft', 'active'], true)) {
+            throw new RuntimeException('asset_status must be draft or active.');
+        }
+        if (isset($updates['access_policy']) && !in_array($updates['access_policy'], ['public', 'protected', 'private'], true)) {
+            throw new RuntimeException('access_policy must be public, protected or private.');
+        }
+        if (!$updates) throw new RuntimeException(__('messages.folder.nothing_to_apply'));
+
+        $metadata = app(\App\Services\MetadataRequirementService::class);
+        $published = [];
+        $skipped = [];
+
+        foreach ($files as $file) {
+            $apply = $updates;
+
+            if (($apply['asset_status'] ?? null) === 'active') {
+                $missing = $metadata->missingFor($file);
+                if ($missing) {
+                    $skipped[] = ['id' => (int) $file->id, 'name' => $file->name, 'missing' => $missing];
+                    unset($apply['asset_status']);
+                }
+            }
+
+            if (!$apply) continue;
+
+            $before = $file->only(array_keys($apply));
+            $file->fill($apply)->save();
+            $this->audit->log($this->request, 'media.published', $file, 'Published over MCP.',
+                ['before' => $before, 'after' => $apply, 'via' => 'mcp']);
+            $this->searchIndex->upsert($file->fresh());
+            $published[] = ['id' => (int) $file->id, 'name' => $file->name, 'asset_status' => $file->asset_status];
+        }
+
+        return ['published' => $published, 'skipped' => $skipped];
+    }
+
+    /**
+     * Moving an asset to the Recycle Bin, and taking it back out.
+     *
+     * Deliberately a soft delete and nothing more: there is no tool that
+     * purges, because that is irreversible and the bin is the governance.
+     */
+    public function trashFiles(array $args): array
+    {
+        $this->assertRole(['super-admin', 'department-admin']);
+
+        $trashed = [];
+        foreach ($this->ownFiles($args) as $file) {
+            $this->audit->log($this->request, 'media.deleted', $file, 'Moved to the Recycle Bin over MCP.', ['via' => 'mcp']);
+            $file->delete();
+            $trashed[] = ['id' => (int) $file->id, 'name' => $file->name];
+        }
+
+        return ['trashed' => $trashed, 'recoverable' => true];
+    }
+
+    public function restoreFiles(array $args): array
+    {
+        $this->assertRole(['super-admin', 'department-admin']);
+
+        $ids = $this->fileIds($args);
+        $user = $this->user();
+        $files = MediaFile::onlyTrashed()->whereIn('id', $ids)->get();
+        if ($files->count() !== count($ids)) throw new RuntimeException(__('messages.file.not_found'));
+        if ($user->role !== 'super-admin') {
+            $own = $files->every(fn (MediaFile $f) => (int) $f->department_id === (int) $user->department_id);
+            if (!$own) throw new RuntimeException(__('messages.file.bulk_own_department'));
+        }
+
+        $restored = [];
+        foreach ($files as $file) {
+            $file->restore();
+            $this->audit->log($this->request, 'media.restored', $file, 'Restored from the Recycle Bin over MCP.', ['via' => 'mcp']);
+            $this->searchIndex->upsert($file->fresh());
+            $restored[] = ['id' => (int) $file->id, 'name' => $file->name];
+        }
+
+        return ['restored' => $restored];
+    }
+
+    /**
+     * Which workspaces this caller can see at all, so an agent can discover
+     * where to look instead of being told a department id.
+     */
+    public function listDepartments(array $args): array
+    {
+        $user = $this->user();
+        $query = \App\Models\Department::query()->where('is_active', true)->orderBy('name');
+        if ($user->role !== 'super-admin') $query->whereKey($user->department_id);
+
+        return ['departments' => $query->get(['id', 'name'])->map(fn ($d) => [
+            'id' => (int) $d->id, 'name' => $d->name, 'is_own' => (int) $d->id === (int) $user->department_id,
+        ])->all()];
+    }
+
+    /** @return array<int,int> */
+    private function fileIds(array $args): array
+    {
+        $ids = array_values(array_unique(array_map('intval', (array) ($args['file_ids'] ?? []))));
+        if (!$ids) throw new RuntimeException('file_ids is required.');
+        if (count($ids) > 200) throw new RuntimeException('At most 200 assets in one call.');
+        return $ids;
+    }
+
+    /** The assets, once it is established the caller may act on all of them. */
+    private function ownFiles(array $args)
+    {
+        $ids = $this->fileIds($args);
+        $files = MediaFile::whereIn('id', $ids)->get();
+        if ($files->count() !== count($ids)) throw new RuntimeException(__('messages.file.not_found'));
+
+        $user = $this->user();
+        if ($user->role !== 'super-admin') {
+            $own = $files->every(fn (MediaFile $f) => (int) $f->department_id === (int) $user->department_id);
+            if (!$own) throw new RuntimeException(__('messages.file.bulk_own_department'));
+        }
+
+        return $files;
     }
 
     public function moveFiles(array $args): array

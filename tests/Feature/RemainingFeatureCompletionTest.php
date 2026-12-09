@@ -37,9 +37,20 @@ class RemainingFeatureCompletionTest extends TestCase
         $this->assertSame(['Test User','test@example.com'],$rows[1]);
     }
 
-    public function test_policy_pending_defaults_do_not_auto_delete(): void
+    /**
+     * Nothing deletes itself until Management has approved a period for it.
+     *
+     * That used to mean both trails kept everything for ever. On 9 December
+     * 2026 Management approved thirty days for the Recycle Bin, closing the
+     * gap the 8 December review raised (F32), so the bin now has a policy and
+     * the audit trail still does not. An administrator can set either, the
+     * Recycle Bin back to 0 included.
+     */
+    public function test_nothing_is_purged_without_an_approved_retention_period(): void
     {
-        $this->assertSame(0,(int)(SystemSetting::valueFor('audit.retention',['retention_days'=>0])['retention_days']??0));
-        $this->assertSame(0,(int)(SystemSetting::valueFor('recycle.retention',['retention_days'=>0])['retention_days']??0));
+        $this->assertSame(0,(int)(SystemSetting::valueFor('audit.retention',['retention_days'=>0])['retention_days']??0),
+            'Audit pruning is still unapproved and must stay off.');
+        $this->assertSame(30,(int)(SystemSetting::valueFor('recycle.retention',[])['retention_days']??0),
+            'The Recycle Bin has an approved thirty-day period.');
     }
 }

@@ -61,6 +61,31 @@ class MediaVersionService
         }
     }
 
+    /**
+     * The asset filename convention ends with the version it is:
+     * YYYY_AzureTicketNumber_AssetName_V#.
+     *
+     * Restoring version 1 copies version 1's bytes forward as a new version 3,
+     * and it used to carry version 1's name with it - so the library, the
+     * download and an agent all showed "_V1" for something the portal called
+     * version 3 (review F22). Where a name follows the convention, the suffix
+     * now says which version it actually is.
+     *
+     * A name that does not follow the convention is left exactly as it is.
+     * Nothing is renamed on disk: file_path is a uuid and never the name.
+     */
+    public static function nameForVersion(string $name, int $version): string
+    {
+        $extension = pathinfo($name, PATHINFO_EXTENSION);
+        $stem = $extension === '' ? $name : substr($name, 0, -(strlen($extension) + 1));
+
+        $count = 0;
+        $renamed = preg_replace('/_[Vv]\d+$/', '_V'.$version, $stem, 1, $count);
+        if (!$count) return $name;
+
+        return $extension === '' ? $renamed : $renamed.'.'.$extension;
+    }
+
     /** Image dimensions read straight from the stored bytes; null when unavailable. */
     private function measureResolution(?string $type, string $path): ?string
     {
@@ -97,9 +122,11 @@ class MediaVersionService
 
             $next = $current + 1;
 
+            $versionName = $originalName ? self::nameForVersion($originalName, $next) : $originalName;
+
             $version = $locked->versions()->create([
                 'version_number' => $next,
-                'original_name' => $originalName,
+                'original_name' => $versionName,
                 'file_path' => $path,
                 'size' => $size,
                 'mime_type' => $mime,
@@ -113,7 +140,7 @@ class MediaVersionService
                 // The asset now *is* the new file, so it carries the new file's
                 // name. Keeping the superseded name made the library disagree
                 // with what a download actually produced.
-                'name' => $originalName ?: $locked->name,
+                'name' => $versionName ?: $locked->name,
                 'file_path' => $path,
                 'size' => $size,
                 'thumbnail_path' => null,

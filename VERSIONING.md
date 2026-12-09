@@ -1,7 +1,7 @@
 # Versioning Policy
 
-Current application version: **20.00**  
-Previous application version: **19.27**
+Current application version: **20.01**  
+Previous application version: **20.00**
 
 - Major module/change release: increment the major digits, e.g. `19.27 -> 20.00`.
 - Verified staging/deployment defects and incremental work within a major: increment the last two digits, e.g. `19.00 -> 19.01 -> 19.02`.
@@ -11,12 +11,12 @@ The source-of-truth application version is `config/version.php` and is mirrored 
 
 ## Current release
 
-- Current: `20.00`
-- Previous: `19.27`
-- Type: major
-- Release name: The Move to DB01
-- Release date: 2026-12-07
-- Development boundary: v20.00 takes the portal off its bundled MariaDB container and onto SMVS DB01 PostgreSQL 18, measured against the SMVS New Project Deployment Standard v4. No screen changes. It exposed and fixed two defects that were invisible on MariaDB and on the SQLite test database — a stale `users_role_check` that made the Department Admin and Department Operator roles unstorable, and the append-only `audit_logs` trigger that made a verified backup unrestorable. The automated suite stands at 459 tests, passing on PostgreSQL 18.6, MariaDB 11.8.9 and SQLite. Still open: the F06 demonstration in front of testers, `karyalay:benchmark` on the real host, a native Gujarati copy review, three Management policy values, and queue-worker confirmation on the deployed host.
+- Current: `20.01`
+- Previous: `20.00`
+- Type: minor
+- Release name: What the Retest Found
+- Release date: 2026-12-09
+- Development boundary: v20.01 answers the ten findings of the 8 December external retest that were defects in this codebase. The product is now **Asset Library** (organisation branding **SMVS Asset Library**), a decision taken on 9 December that renames nothing anyone depends on. The Recycle Bin has an approved thirty-day retention period. AI providers are configurable in Settings - any service, API key or browser sign-in - and both AI features remain off until one is configured. The suite stands at 498 tests. Still open, and not code: the AI provider values themselves, workspace framework, External Member sharing, Drive scopes, dynamic templates, real-account permission tests, notification delivery, WebMCP, large-transfer and concurrency testing, backup/restore proof, approved upload limits, release-bound UAT and go-live ownership.
 
 ## Release lifecycle after v17.00
 

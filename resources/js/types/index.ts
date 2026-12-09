@@ -106,7 +106,7 @@ export interface MediaFile {
     audio_url:string|null; document_url:string|null; download_url:string|null; temporary_download_url?:string|null; checksum_sha256?:string|null;
     processing_status?:string; uploaded_by:number; uploader:User; created_at:string;
     can_preview:boolean; can_download:boolean; can_request_access:boolean; can_manage_policy:boolean; can_manage_lifecycle:boolean; can_archive:boolean; is_favorite?:boolean;
-    access_request_status:AccessRequestStatus|null; access_request_level:AccessLevel|null; access_expires_at?:string|null; source_items?:MediaSourceItem[]; source_health_status?:string; watermark_enabled_effective?:boolean; watermark_text?:string;
+    access_request_status:AccessRequestStatus|null; access_request_level:AccessLevel|null; access_expires_at?:string|null; source_items?:MediaSourceItem[]; source_health_status?:string; watermark_enabled_effective?:boolean; watermark_text?:string; folder_id?:number|null; folder_path?:string|null;
 }
 
 export interface MediaAccessRequest {

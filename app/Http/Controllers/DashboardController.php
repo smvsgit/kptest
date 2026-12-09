@@ -128,29 +128,8 @@ class DashboardController extends Controller
                 // synonyms, aliases and typo tolerance itself, so an engine
                 // outage narrows the result set but does not silently change
                 // which search settings are in force.
-                $fallback = app(\App\Services\SearchFallbackService::class);
-                $terms = $fallback->expandTerms($search, $searchSettings);
-                $fuzzyIds = $fallback->fuzzyEnabled($searchSettings)
-                    ? $fallback->fuzzyIds($query, $terms)
-                    : [];
-
-                $query->where(function (Builder $q) use ($terms, $fuzzyIds) {
-                    foreach ($terms as $term) {
-                        $like = '%'.$term.'%';
-                        $q->orWhere('name', 'like', $like)
-                            ->orWhere('tags', 'like', $like)
-                            ->orWhere('description', 'like', $like)
-                            ->orWhereHas('category', fn ($r) => $r->where('name', 'like', $like))
-                            ->orWhereHas('subcategory', fn ($r) => $r->where('name', 'like', $like))
-                            ->orWhereHas('event', fn ($r) => $r->where('name', 'like', $like))
-                            ->orWhereHas('person', fn ($r) => $r->where('name', 'like', $like))
-                            ->orWhereHas('city', fn ($r) => $r->where('name', 'like', $like))
-                            ->orWhereHas('mandir', fn ($r) => $r->where('name', 'like', $like))
-                            ->orWhereHas('language', fn ($r) => $r->where('name', 'like', $like))
-                            ->orWhereHas('uploader', fn ($r) => $r->where('name', 'like', $like));
-                    }
-                    if ($fuzzyIds) $q->orWhereIn('media_files.id', $fuzzyIds);
-                });
+                app(\App\Services\SearchFallbackService::class)
+                    ->applyTo($query, $search, $searchSettings);
             }
         }
 
@@ -300,7 +279,7 @@ class DashboardController extends Controller
                 'network'=>SystemSetting::valueFor('security.network',[]), 'two_factor'=>SystemSetting::valueFor('security.two_factor',[]),
                 'watermark'=>SystemSetting::valueFor('watermark.settings',[]), 'lifecycle'=>SystemSetting::valueFor('lifecycle.settings',[]),
                 'type_required'=>SystemSetting::valueFor('metadata.type_required',[]), 'audit_retention'=>SystemSetting::valueFor('audit.retention',[]),
-                'recycle_retention'=>SystemSetting::valueFor('recycle.retention',[]), 'storage_quotas'=>SystemSetting::valueFor('storage.quotas',[]),
+                'recycle_retention'=>SystemSetting::valueFor('recycle.retention',\App\Services\RecycleRetentionService::defaults()), 'storage_quotas'=>SystemSetting::valueFor('storage.quotas',[]),
                 'user_guide'=>$userGuide->settings(),
             ] : [
                 'lifecycle'=>SystemSetting::valueFor('lifecycle.settings',[]),

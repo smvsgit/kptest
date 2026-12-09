@@ -28,6 +28,10 @@ class AppServiceProvider extends ServiceProvider
         // so a worker that runs for days still sees a setting changed in
         // Settings on its next job. (Review F10.)
         $this->app->scoped(SystemSetting::MAP, fn () => SystemSetting::freshMap());
+
+        // Folder paths are assembled for every asset in a listing; scoping the
+        // service lets it answer the second file in a folder for free.
+        $this->app->scoped(\App\Services\FolderPathService::class);
     }
 
     /**

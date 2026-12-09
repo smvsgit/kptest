@@ -33,8 +33,8 @@ class PasswordResetController extends Controller
                 ['token' => Hash::make($token), 'created_at' => now()],
             );
             $url = url('/reset-password/'.$token).'?email='.urlencode($user->email);
-            $branding = SystemSetting::valueFor('branding.settings', ['portal_name' => 'Karyalay Portal']);
-            $portalName = trim((string) ($branding['portal_name'] ?? '')) ?: 'Karyalay Portal';
+            $branding = SystemSetting::valueFor('branding.settings', ['portal_name' => config('branding.portal_name')]);
+            $portalName = trim((string) ($branding['portal_name'] ?? '')) ?: config('branding.portal_name');
             try {
                 Mail::raw(
                     "Reset your {$portalName} password: {$url}\nThis link is single-use and expires automatically.",

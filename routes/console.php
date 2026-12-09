@@ -59,7 +59,7 @@ Artisan::command('backup:restore-file {path} {--confirm=} {--force-production}',
         $this->error('Restore failed: '.$e->getMessage());
         return 1;
     }
-})->purpose('Restore an encrypted Karyalay Portal backup into a fresh migrated database.');
+})->purpose('Restore an encrypted '.config('branding.portal_name').' backup into a fresh migrated database.');
 
 
 Artisan::command('readiness:heartbeat', function () {
@@ -72,7 +72,7 @@ Artisan::command('readiness:check {--json}', function () {
     $service=app(ReadinessService::class); $checks=$service->automaticChecks(); $summary=$service->summary($checks);
     if($this->option('json')) { $this->line(json_encode(['summary'=>$summary,'checks'=>$checks],JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)); }
     else {
-        $this->info('Karyalay Portal v'.config('version.current').' readiness: '.$summary['overall_status']);
+        $this->info(config('branding.portal_name').' v'.config('version.current').' readiness: '.$summary['overall_status']);
         foreach($checks as $check){$this->line(strtoupper($check['status']).' | '.($check['blocking']?'BLOCKING':'ADVISORY').' | '.$check['label'].' | '.$check['detail']);}
         $this->line('Blocking failures: '.$summary['blocking_failures'].'; warnings: '.$summary['warnings'].'; passes: '.$summary['passes'].'/'.$summary['total']);
     }

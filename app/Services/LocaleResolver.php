@@ -39,8 +39,8 @@ class LocaleResolver
         }
 
         $defaults = [
-            'portal_name' => 'Karyalay Portal',
-            'login_text' => 'Secure office media and document portal',
+            'portal_name' => config('branding.portal_name'),
+            'login_text' => config('branding.login_text'),
             'default_language' => self::FALLBACK,
             'logo_path' => null,
         ];

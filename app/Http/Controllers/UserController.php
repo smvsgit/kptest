@@ -229,8 +229,8 @@ class UserController extends Controller
         $token=Str::random(64);
         DB::table('password_reset_tokens')->updateOrInsert(['email'=>$user->email],['token'=>Hash::make($token),'created_at'=>now()]);
         $url=url('/reset-password/'.$token).'?email='.urlencode($user->email);
-        $branding=SystemSetting::valueFor('branding.settings',['portal_name'=>'Karyalay Portal']);
-        $portalName=trim((string)($branding['portal_name']??''))?:'Karyalay Portal';
+        $branding=SystemSetting::valueFor('branding.settings',['portal_name'=>config('branding.portal_name')]);
+        $portalName=trim((string)($branding['portal_name']??''))?:config('branding.portal_name');
         try{
             Mail::raw("Set or reset your {$portalName} password: {$url}\nThis link is single-use and expires automatically.",fn($m)=>$m->to($user->email)->subject($portalName.' password setup/reset'));
             return true;

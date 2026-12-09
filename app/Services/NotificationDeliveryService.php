@@ -98,7 +98,7 @@ class NotificationDeliveryService
         $delivery = NotificationDelivery::create([
             'user_id'=>$actor->id,'event'=>'test_notification','category'=>'security','channel'=>$channel,
             'provider'=>$this->providerName($settings,$channel),'recipient'=>trim($recipient),'status'=>'queued',
-            'response_meta'=>['title'=>'SMVS Karyalay Portal notification test','message'=>__('messages.notify.provider_test'),'data'=>['test'=>true]],
+            'response_meta'=>['title'=>config('branding.portal_name').' notification test','message'=>__('messages.notify.provider_test'),'data'=>['test'=>true]],
         ]);
         DeliverNotificationChannel::dispatch($delivery->id);
         return $delivery;
@@ -109,7 +109,7 @@ class NotificationDeliveryService
         if ($delivery->status === 'sent' || $delivery->status === 'skipped') return;
         $settings = SystemSetting::valueFor('notification.channels', []);
         $payload = $delivery->response_meta ?? [];
-        $title = (string)($payload['title'] ?? 'SMVS Karyalay Portal');
+        $title = (string)($payload['title'] ?? config('branding.portal_name'));
         $message = (string)($payload['message'] ?? 'Portal notification');
         $responseMeta = [];
 
@@ -146,11 +146,11 @@ class NotificationDeliveryService
         Config::set('mail.mailers.smtp.username', $email['username'] ?: null);
         Config::set('mail.mailers.smtp.password', $password);
         Config::set('mail.from.address', $email['from_address']);
-        Config::set('mail.from.name', $email['from_name'] ?? 'SMVS Karyalay Portal');
+        Config::set('mail.from.name', $email['from_name'] ?? config('branding.portal_name'));
         $manager = app('mail.manager');
         if (method_exists($manager, 'forgetMailers')) $manager->forgetMailers();
         Mail::mailer('smtp')->raw($message, function ($mail) use ($recipient, $title, $email) {
-            $mail->to($recipient)->subject($title)->from($email['from_address'], $email['from_name'] ?? 'SMVS Karyalay Portal');
+            $mail->to($recipient)->subject($title)->from($email['from_address'], $email['from_name'] ?? config('branding.portal_name'));
         });
         return ['transport'=>'smtp','accepted'=>true];
     }

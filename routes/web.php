@@ -319,6 +319,21 @@ Route::middleware('auth')->group(function () {
         // disturb the native search configuration. (Review F07.)
         Route::patch('/settings/search/ai', [AiSearchSettingsController::class, 'update'])->name('settings.search.ai.update')->middleware('settings:search');
         Route::post('/settings/search/ai/test', [AiSearchSettingsController::class, 'test'])->name('settings.search.ai.test')->middleware('settings:search');
+        // Whichever AI services the organisation has chosen. Nothing is built
+        // in: a provider is a URL, a model and a way of authorising, added by
+        // an administrator. Signing in happens in the provider's own page, so
+        // the portal never handles a password. (Review F09, F10.)
+        Route::get('/settings/ai/providers', [\App\Http\Controllers\AiProviderController::class, 'index'])->name('settings.ai.providers');
+        Route::post('/settings/ai/providers', [\App\Http\Controllers\AiProviderController::class, 'store'])->name('settings.ai.providers.store');
+        Route::patch('/settings/ai/providers/{aiProvider}', [\App\Http\Controllers\AiProviderController::class, 'update'])->name('settings.ai.providers.update');
+        Route::delete('/settings/ai/providers/{aiProvider}', [\App\Http\Controllers\AiProviderController::class, 'destroy'])->name('settings.ai.providers.destroy');
+        Route::post('/settings/ai/providers/{aiProvider}/test', [\App\Http\Controllers\AiProviderController::class, 'test'])->name('settings.ai.providers.test');
+        Route::post('/settings/ai/providers/{aiProvider}/connect', [\App\Http\Controllers\AiProviderController::class, 'connect'])->name('settings.ai.providers.connect');
+        Route::delete('/settings/ai/providers/{aiProvider}/connect', [\App\Http\Controllers\AiProviderController::class, 'disconnect'])->name('settings.ai.providers.disconnect');
+        // The provider redirects the browser back here after consent. A GET,
+        // because that is what an OAuth provider sends.
+        Route::get('/settings/ai/callback', [\App\Http\Controllers\AiProviderController::class, 'callback'])->name('settings.ai.providers.callback');
+
         // MCP access tokens. A person manages their own; a Super Admin may
         // issue one for someone else and revoke anyone's. (Review F06.)
         Route::get('/settings/mcp/tokens', [\App\Http\Controllers\McpTokenController::class, 'index'])->name('settings.mcp.tokens');

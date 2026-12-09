@@ -99,7 +99,7 @@ class ReadinessController extends Controller
         foreach($cases as $case)$rows[]=['UAT',$case->code,$case->title,$case->status,$case->priority,optional($case->executed_at)->toDateTimeString().' '.($case->executedBy?->name??''),$case->executed_app_version,$case->evidence_reference?:$case->execution_notes,optional($case->approved_at)->toDateTimeString().' '.($case->approvedBy?->name??''),$case->approved_app_version];
         foreach($checks as $check)$rows[]=['Readiness',$check['key'],$check['label'],$check['status'],$check['blocking']?'Blocking':'Advisory',$check['detail'],config('version.current'),'','',''];
         $tmp=fopen('php://temp','w+');fwrite($tmp,"\xEF\xBB\xBF");foreach($rows as $row)fputcsv($tmp,$row);rewind($tmp);$csv=stream_get_contents($tmp);fclose($tmp);
-        $filename='Karyalay_Portal_'.config('version.current').'_UAT_GoLive_Readiness.csv';
+        $filename=str_replace(' ','_',config('branding.portal_name')).'_'.config('version.current').'_UAT_GoLive_Readiness.csv';
         return response($csv,200,['Content-Type'=>'text/csv; charset=UTF-8','Content-Disposition'=>'attachment; filename="'.$filename.'"','Cache-Control'=>'no-store']);
     }
 
