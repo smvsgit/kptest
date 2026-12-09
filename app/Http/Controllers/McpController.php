@@ -94,79 +94,23 @@ class McpController extends Controller
 
     private function toolList(): array
     {
-        return ['tools' => array_map(fn ($tool) => [
-            'name' => $tool['name'],
-            'title' => $tool['title'],
-            'description' => $tool['description'],
-            'inputSchema' => $tool['schema'],
-            'annotations' => [
-                'readOnlyHint' => !$tool['writes'],
-                'destructiveHint' => in_array($tool['name'], ['delete_folder'], true),
-            ],
-        ], ToolRegistry::tools())];
-    }
-
-    private function callTool(array $params, PortalTools $tools): array
-    {
-        $name = (string) ($params['name'] ?? '');
-        $tool = ToolRegistry::find($name);
-        if (!$tool) throw new JsonRpcError('No such tool: '.$name, -32602);
-
-        $arguments = (array) ($params['arguments'] ?? []);
-
-        if ($missing = $this->missingArguments($tool, $arguments)) {
-            return $this->refuse(
-                count($missing) === 1
-                    ? 'Required argument missing: '.$missing[0].'.'
-                    : 'Required arguments missing: '.implode(', ', $missing).'.'
-            );
-        }
-
-        try {
-            $result = $tools->{$tool['method']}($arguments);
-        } catch (Throwable $e) {
-            // A refusal is the portal answering, not the server failing, so it
-            // comes back as a tool error the model can read and act on.
-            return $this->refuse($e->getMessage());
-        }
-
-        return [
-            'isError' => false,
-            'content' => [['type' => 'text', 'text' => json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]],
-            'structuredContent' => $result,
-        ];
+        return ['tools' => app(\App\Mcp\ToolDispatcher::class)->inventory()];
     }
 
     /**
-     * The arguments the tool declared it needs and did not get.
+     * Run one tool.
      *
-     * Discovery has always published a `required` list; nothing checked it
-     * before dispatch, so calling get_file without file_id reached PHP and
-     * came back as `Undefined array key "file_id"` - an internal warning
-     * rather than a field error (review F07). The contract is enforced where
-     * it is published.
-     *
-     * @return array<int,string>
+     * The work is in ToolDispatcher, because the WebMCP bridge calls the same
+     * tools from the browser (F40) and two copies of "check the arguments,
+     * run it, turn a refusal into an answer" would be two places for a check
+     * to go missing.
      */
-    private function missingArguments(array $tool, array $arguments): array
+    private function callTool(array $params, PortalTools $tools): array
     {
-        $required = (array) ($tool['schema']['required'] ?? []);
+        $name = (string) ($params['name'] ?? '');
+        if (!ToolRegistry::find($name)) throw new JsonRpcError('No such tool: '.$name, -32602);
 
-        return array_values(array_filter(
-            $required,
-            fn ($field) => !array_key_exists($field, $arguments)
-                || $arguments[$field] === null
-                || $arguments[$field] === ''
-                || $arguments[$field] === []
-        ));
-    }
-
-    private function refuse(string $message): array
-    {
-        return [
-            'isError' => true,
-            'content' => [['type' => 'text', 'text' => $message]],
-        ];
+        return app(\App\Mcp\ToolDispatcher::class)->call($name, (array) ($params['arguments'] ?? []));
     }
 }
 

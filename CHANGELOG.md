@@ -1,5 +1,61 @@
 # Asset Library - Changelog
 
+## v20.06 - An Agent in the Page (2026-12-09)
+
+F40: the WebMCP browser-agent layer.
+
+- **The bridge (F40).** The portal has offered its tools over MCP since v19,
+  but only to a client outside the browser holding a token. F40 asked for the
+  other case: an agent running *inside the page*, as the person who is
+  already signed in. That is what this is - the same nineteen tools, the same
+  server code, no token.
+
+  **The property that matters is that it adds no authority.** Every call goes
+  to an ordinary session-authenticated route, so an agent acts with the
+  signed-in person's role, department, access policies, approval requirements
+  and audit trail. There is no service account, no shared key and nothing in
+  the page to steal. An agent that can delete a folder is an agent being
+  driven by somebody who could delete that folder by clicking - and a test
+  asserts the converse: a Member who cannot create a folder by clicking
+  cannot create one through an agent either.
+
+  The audit entry is `webmcp.tool.called`, so the record distinguishes an
+  agent acting for somebody from that person acting directly. The action is
+  equally theirs; knowing which it was is the kind of thing an audit is for.
+
+- **The registration the review looked for.** On every page load the bundle
+  fetches the contract, registers each tool with
+  `navigator.modelContext.registerTool(...)` where the browser implements the
+  draft API, and sets the marker on `<html>`:
+
+  ```html
+  <html data-model-context="asset-library-webmcp" data-model-context-version="1.0">
+  ```
+
+  The marker comes from the contract rather than being hardcoded, so it
+  cannot be present while the bridge is not.
+
+  The draft API ships in no browser yet, so the bridge has a second half that
+  is not really a fallback - it is the part that works today.
+  `window.assetLibraryModelContext` carries the same contract and the same
+  call path, for an extension, an in-house script or a test harness. Both
+  halves are documented with an acceptance recipe in `WEBMCP.md`.
+
+- **Destructive tools ask first.** `delete_folder` and `trash_files` prompt
+  before running. The server would allow them - the person is allowed - but
+  "the agent was permitted to" and "the person meant it" are different
+  claims, and only one of them should be enough to empty a folder.
+
+- **One dispatcher behind two front doors.** Finding a tool, enforcing the
+  arguments it declared, running it and turning a refusal into something a
+  model can read is the same job whether the call arrived over JSON-RPC with
+  a token or from the page with a session. It is in `ToolDispatcher` now
+  rather than copied. Two copies would be two places where a required
+  argument might stop being checked, and the December review found exactly
+  that bug once already (F07).
+
+Full suite 581 tests, all passing.
+
 ## v20.05 - Approved Folders, and a Second Way In (2026-12-09)
 
 F27 and F43: scoped connector indexing, and multi-source assets that survive

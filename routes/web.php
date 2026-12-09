@@ -258,6 +258,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/shares/{type}/{id}', [\App\Http\Controllers\MediaShareController::class, 'store'])->whereIn('type', ['file', 'folder'])->name('shares.store');
     Route::delete('/shares/{mediaShare}', [\App\Http\Controllers\MediaShareController::class, 'destroy'])->name('shares.destroy');
 
+    // The WebMCP bridge (F40): the same tools, offered to an agent running
+    // in the browser, acting as the signed-in person and nobody else.
+    Route::get('/webmcp/contract', [\App\Http\Controllers\WebMcpController::class, 'contract'])->name('webmcp.contract');
+    Route::post('/webmcp/call', [\App\Http\Controllers\WebMcpController::class, 'call'])->name('webmcp.call');
+
     // Approved connector scopes (F27). Approving a folder on someone else's
     // Drive is a Super Admin decision; the controller enforces it and audits
     // the approval, every indexing run and the removal.

@@ -16,6 +16,7 @@ import '@fontsource/inter/600.css';
 import '@fontsource/roboto/400.css';
 import '@fontsource/roboto/600.css';
 import type { BrandingSettings, SharedAppearance } from './types';
+import { registerWebMcp } from './webmcp';
 
 let portalName = 'SMVS Asset Library';
 
@@ -59,6 +60,9 @@ createInertiaApp({
         applySharedUi(props.initialPage.props as Record<string, unknown>);
         router.on('navigate', event => applySharedUi(event.detail.page.props as Record<string, unknown>));
         createRoot(el).render(<App {...props} />);
+        // Offer the portal's tools to an agent running in this browser, as
+        // the signed-in person and with no extra authority. (Review F40.)
+        void registerWebMcp();
     },
     progress: { color: '#2a9d8f' },
 });
